@@ -25,12 +25,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,
 .g{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:760px;margin:0 auto}
 header{flex:none;padding-top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
-.bar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-block:18px 8px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
 .brand{font-weight:700;font-size:17px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
 .brand i{width:22px;height:22px;border-radius:6px;display:inline-block;background:linear-gradient(160deg,#34c759,#007aff);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1)}
 .acct{text-align:right;line-height:1.15}
-.acct b{font-size:20px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.acct span{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.acct b{font-size:17px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.acct>span{display:block;white-space:nowrap;font-size:12px;color:var(--mute);margin-top:1px}
 .strip{display:flex;gap:8px;overflow-x:auto;padding-block:2px 10px;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
 .q{flex:0 0 auto;font-size:13px;color:var(--mute);white-space:nowrap;background:var(--card);border-radius:99px;padding:4px 10px}
@@ -67,7 +67,7 @@ input,textarea{font:16px -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-s
 .card{background:var(--card);border-radius:16px;margin:0 0 14px;padding:2px 16px 6px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .card.taken{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--upF) 70%,transparent)}
 .card.passed{opacity:.5}
-.ch{display:flex;justify-content:space-between;gap:10px;padding:14px 0 2px}
+.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:14px 0 2px}.ch>div:first-child{flex:1}.nt,.score{flex:none}
 .tk{font-size:26px;font-weight:700;letter-spacing:-.03em}
 .px{color:var(--mute);font-size:14px;margin-top:1px}
 .score{display:grid;place-items:center;align-content:center;width:56px;height:56px;border-radius:50%;font-size:22px;font-weight:700;color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent);white-space:nowrap;line-height:1}
@@ -218,8 +218,15 @@ select{font:16px -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;col
 .pb.tap{cursor:pointer}.pb.tap:active{opacity:.75}.pb.need .ic{background:var(--acc)}
 .fic{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:15px;color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
 .lnk{color:var(--acc);cursor:pointer;font-weight:500}
+.ck .ckh b{color:var(--ink);font-size:15.5px}
+.kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpis.k3 .kpi{padding:10px 12px}.kpis.k3 .kpi b{font-size:19px}.kpis.k3 .kpi span{font-size:12px}
+#taddf>input[name=title],#gaddf>input[name=title]{flex:1 1 100%}#taddf>input[type=date]{flex:1 1 140px}
+.row.tsk .m{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.daysub{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}.daysub span{font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--fill);color:var(--mute)}.daysub span.on{background:color-mix(in srgb,var(--ind) 14%,transparent);color:var(--ind)}
+.rt .st .tap{cursor:pointer}.rt.done .rh b::after{content:' ✓';color:var(--up)}
+.sec{font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:22px 0 8px}
+.pb{margin-bottom:10px}.pb .m{font-size:13.5px}
 /* claude.ai draws its own round button over the bottom-right corner on phones: keep the tabs clear of it */
-@media (max-width:900px){nav .wrap{padding-right:60px}}
 nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;height:54px;gap:2px;color:light-dark(#8e8e93,#8ea2c4);text-decoration:none;font-size:10.5px;font-weight:500;letter-spacing:0}
 nav a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7}
 nav a.on{color:var(--acc)}
@@ -261,7 +268,6 @@ details summary{cursor:pointer;color:var(--acc);font-weight:500;font-size:16px;p
 .zimg{display:grid;place-items:center}.zimg img{max-width:100%;max-height:100%;transform-origin:center;will-change:transform;-webkit-user-drag:none;pointer-events:none}
 .zvf{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding-block:8px 12px}
 .zvf .rng{margin:0}.zvf .zh{margin:0;flex-basis:100%}
-@media (max-width:900px){.zvf{padding-right:64px}}
 @media (min-width:700px){.zvc{margin:0 auto;width:min(1100px,96vw)}}
 @media (max-height:520px){.zvh{padding-block:4px 0}.zvt b{font-size:17px}.zvt .small{display:none}.zx{width:30px;height:30px}.zvr{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:max-content;gap:0 14px;overflow-x:auto;margin:2px 0 4px}.zvf{flex-wrap:nowrap;padding-block:4px 6px;overflow-x:auto}.zvf .zh{display:none}}
 </style>
@@ -760,8 +766,8 @@ function header(){
   const sy=$('#syncing');if(sy)sy.hidden=!S.fromCache;
   const live=S.config?.broker?.mode==='live';const mp=$('#modepill');if(mp){mp.textContent=live?'Live':'Paper';mp.style.background=live?'color-mix(in srgb,var(--dn) 18%,transparent)':'';mp.style.color=live?'var(--dn)':''}
   const a=account();const tot=(a.equity/a.start-1)*100;
-  $('#acct').innerHTML='<b>'+esc(money(a.equity))+'</b><span><span class="'+cls(tot)+'">'+esc(pct(tot))+'</span> all time</span>';
-  const ix=S.market?.indexes||[];
+  $('#acct').innerHTML='<b>'+esc(money(a.equity))+'</b><span><span class="'+cls(tot)+'">'+esc(pct(tot))+'</span> since start</span>';
+  const ix=S.market?.indexes||[];const st=$('#strip');if(st)st.hidden=true;
   if(ix.length)$('#strip').innerHTML=ix.map(x=>'<span class="q"><span class="dot '+esc(x.bias)+'"></span>'+esc(x.label)+' <span class="'+cls(x.chg)+'">'+esc(pct(x.chg,1))+'</span></span>').join('');
 }
 const dkey=d=>(d.querySelector('summary')?.textContent||'').replace(/[\d$,.()·]+/g,'').replace(/\s+/g,' ').trim();
@@ -851,15 +857,16 @@ function vScout(el){
   if(!sc){el.innerHTML=statusBar()+'<h1>Scout list</h1><p class="sub">Built from Ryan\'s watch list weeknights about an hour after the close.</p><div class="empty"><b>No list yet</b>The first scout list lands around 4:05 PM Central. Meanwhile, every chart is in the Watch list.</div><h2>Practice</h2>'+drillCard();return}
   const b=sc.bias||{};
   const picks=(sc.picks||[]).slice().sort((a,b)=>(b.score||0)-(a.score||0));
-  el.innerHTML=statusBar()+'<h1>'+(picks.length?picks.length+' setup'+(picks.length>1?'s':'')+' for '+esc(fmtDate(sc.forSession)):'No good trades today')+'</h1><p class="sub">'+esc(sc.summary||'')+' Scanned '+esc(fmtTime(sc.generatedAt))+'.</p>'
+  el.innerHTML=statusBar()+'<h1>'+(picks.length?picks.length+' setup'+(picks.length>1?'s':'')+' for '+esc(fmtDate(sc.forSession)):'No trades for '+esc(fmtDate(sc.forSession)))+'</h1><p class="sub">'+esc(String(sc.summary||'').replace(/^No good trades today\.\s*/,''))+' <span class="mu">Scanned '+esc(fmtTime(sc.generatedAt))+'.</span></p>'
   +(sc.regime?.choppy?'<div class="note warn" style="margin-bottom:10px"><b>Choppy market.</b> '+esc(sc.regime.why)+'. The plan allows '+esc(sc.regime.maxOpen)+' open trade'+(sc.regime.maxOpen>1?'s':'')+' until it trends again.</div>':'')
   +'<div class="bias">'+['SPX','DJIA','COMP','NYA'].map(k=>{const x=b[k]||{};return '<div class="chip"><b class="'+(x.bias==='Bullish'?'up':x.bias==='Bearish'?'dn':'')+'">'+esc(x.bias||'-')+'</b>'+esc(x.label||k)+'</div>'}).join('')+'</div>'
-  +(picks.length?picks.map((p,i)=>pickCard(p,sc,i)).join(''):'<div class="empty"><b>Nothing met every rule of the plan</b>Only setups that pass the full pre-trade checklist with a score of 9 or 10 show here, up to 4. Sitting out is a position.</div>')
+  +(picks.length?picks.map((p,i)=>pickCard(p,sc,i)).join(''):'<div class="empty"><b>Sitting out is a position</b>Nothing passed every rule tonight.</div>')
+  +(sc.closestMisses?.length||sc.watchOnly?.length||sc.nearMisses?.length?'<details class="study" style="margin-top:14px"><summary>For study: '+[sc.closestMisses?.length?sc.closestMisses.length+' near miss'+(sc.closestMisses.length>1?'es':''):'',sc.watchOnly?.length?sc.watchOnly.length+' watch-only':''].filter(Boolean).join(', ')+'</summary>':'')
   +(sc.closestMisses?.length?'<h2>Closest misses</h2><p class="small" style="margin:-4px 0 8px">The '+(sc.closestMisses.length>1?sc.closestMisses.length+' setups':'setup')+' that came closest tonight without qualifying, and each rule that stopped '+(sc.closestMisses.length>1?'them':'it')+'. For study only: these can\'t be bought or sent to the order desk.</p>'+sc.closestMisses.slice(0,3).map(missCard).join(''):'')
   +(sc.watchOnly?.length?'<h2>Watch only: Trend Continuation B</h2><p class="small" style="margin:-4px 0 8px">Ryan\'s 40-day setup from the Inner Circle calls. Tracked, never traded, until you confirm his settings.'+(sc.watchStats?.done?' Past signals: '+esc(sc.watchStats.worked)+' of '+esc(sc.watchStats.done)+' worked within 10 sessions.':'')+'</p>'
     +sc.watchOnly.map(w=>'<div class="row tap" data-chart="'+esc(w.ticker)+'"><div><div class="t">'+esc(w.ticker)+' <span class="tag '+(w.direction==='put'?'put':'call')+'">'+(w.direction==='put'?'Put':'Call')+'</span></div><div class="m">'+esc((w.why||[]).join(' '))+(w.biasAgrees?'':' Against the index bias.')+'</div></div><div class="v mu">Watch</div></div>').join(''):'')
   +(sc.nearMisses?.length?'<h2>On watch for tomorrow</h2><div class="note">'+sc.nearMisses.map(esc).join('\n')+'</div>':'')
-  +(S.scouts.length>1?'<details><summary>Earlier lists</summary>'+S.scouts.slice(1,5).map(o=>'<h2>'+esc(fmtDate(o.forSession))+'</h2>'+((o.picks||[]).map(p=>'<div class="row"><div><div class="t">'+esc(p.ticker)+' '+esc(p.direction)+'</div><div class="m">'+esc(STORY[p.story]||'')+' · score '+esc(p.score)+'</div></div><div class="v">'+esc(({take:'Taken',pass:'Passed'})[S.decisions[o.date+'_'+p.ticker]?.decision]||'-')+'</div></div>').join('')||'<p class="small">No setups.</p>')).join('')+'</details>':'');
+  +(sc.closestMisses?.length||sc.watchOnly?.length||sc.nearMisses?.length?'</details>':'');
   el.insertAdjacentHTML('beforeend','<h2>Practice</h2>'+drillCard());
 }
 
@@ -868,7 +875,7 @@ function vMarkets(el){
   const m=S.market;const wl=S.watch||{tickers:[]};
   const rows=(m?.rows||[]).filter(r=>(!S.q||r.t.includes(S.q))&&(S.filter==='all'||(S.filter==='sig'&&/signal/.test(r.state))||(S.filter==='watch'&&/^Watch/.test(r.state))||(S.filter==='up'&&r.state==='Uptrend')||(S.filter==='down'&&r.state==='Downtrend')));
   const cnt=k=>(m?.rows||[]).filter(r=>k==='sig'?/signal/.test(r.state):/^Watch/.test(r.state)).length;
-  el.innerHTML='<h1>Watch list</h1><p class="sub">'+(m?esc('Ryan\'s '+(m.rows||[]).length+' charts, close of '+fmtDate(m.dataThrough)):'Charts appear after the nightly scan.')+'</p>'
+  el.innerHTML='<p class="sub">'+(m?esc('Ryan\'s '+(m.rows||[]).length+' charts, close of '+fmtDate(m.dataThrough)):'Charts appear after the nightly scan.')+'</p>'
   +'<div class="seg">'+[['all','All'],['sig','Setups ('+cnt('sig')+')'],['watch','Close ('+cnt('watch')+')']].map(([k,l])=>'<button data-filter="'+k+'" class="'+(S.filter===k?'on':'')+'">'+l+'</button>').join('')+'</div>'
   +'<input id="mq" placeholder="Search ticker" value="'+esc(S.q)+'" autocapitalize="characters" style="margin-bottom:8px">'
   +(m?'<div class="scroll"><table><thead><tr><th>Symbol</th><th class="n">Last</th><th class="n">Chg</th><th>Story</th></tr></thead><tbody>'+rows.map(r=>'<tr class="tr" tabindex="0" data-chart="'+esc(r.t)+'"><td class="tkr">'+esc(r.t)+'</td><td class="n">'+esc(f2(r.last))+'</td><td class="n '+cls(r.chg)+'">'+esc(pct(r.chg,2))+'</td><td class="st"><span class="pill '+(/signal/.test(r.state)?'sig':/^Watch/.test(r.state)?'watch':'')+'">'+esc(/signal/.test(r.state)?r.state.split(';')[0].replace(' signal','')+' setup':/^Watch/.test(r.state)?'Trend Continuation, close':r.state==='Sideways'?'Channel':r.state)+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No market data yet</b>The first nightly scan fills this in.</div>')
@@ -916,17 +923,16 @@ function vTrades(el){
     +'<div class="full m"><b style="color:var(--ink)">Exit plan:</b> '+esc(t.exitPlan||'')+(t.stopNote?' · '+esc(t.stopNote):'')+'<br>Mark '+esc(money(m,2))+' · 30-day rule by '+esc(fmtDate(t.thirtyDayExit))+(t.alert?'<br><b class="dn">'+esc(t.alert)+'</b>':'')+'</div>'
     +(S.open==='c_'+t.id?'<form class="closeform" data-closef="'+esc(t.id)+'"><input id="cpx" inputmode="decimal" value="'+esc(Number(t.bid??m).toFixed(2))+'" aria-label="Exit price"><input id="cwhy" placeholder="Why close?"><button class="pri" type="submit">Close</button><button type="button" class="ghost" data-cancel>Cancel</button></form>':'<div class="full" style="display:flex;gap:8px"><button class="sm" data-trade="'+esc(t.id)+'">Chart &amp; snapshot</button><button class="sm sell" data-sell="'+esc(t.id)+'">Sell to close</button></div>')+'</div>'};
   const bk=S.broker;const outside=(bk?.outside||[]).length;
-  const bline=bk?('<div class="note'+(bk.positionsMatch===false||bk.tradingBlocked?' warn':'')+'" style="margin:8px 0"><b>'+esc(bk.label||'Alpaca paper')+'</b> · checked '+esc(fmtTime(bk.at))+(bk.positionsMatch===false?'\n<b>Scout Desk positions don\'t match Alpaca:</b> '+esc((bk.mismatches||[]).join('; ')):bk.positionsMatch?' · Scout Desk positions match':'')
+  const bline=bk&&(bk.positionsMatch===false||bk.tradingBlocked)?('<div class="note'+(bk.positionsMatch===false||bk.tradingBlocked?' warn':'')+'" style="margin:8px 0"><b>'+esc(bk.label||'Alpaca paper')+'</b> · checked '+esc(fmtTime(bk.at))+(bk.positionsMatch===false?'\n<b>Scout Desk positions don\'t match Alpaca:</b> '+esc((bk.mismatches||[]).join('; ')):bk.positionsMatch?' · Scout Desk positions match':'')
     +(bk.mode!=='alpaca-live'?'\nAlpaca\'s paper account shows '+esc(money(bk.equity))+'. Scout Desk ignores that balance and sizes every trade from its own '+esc(money(a.start))+' business ledger.':'')
     +(outside?'\n'+outside+' other Alpaca position'+(outside>1?'s':'')+' not placed by Scout Desk '+(outside>1?'are':'is')+' ignored.':'')+'</div>'):'';
-  el.innerHTML='<h1>Positions</h1><p class="sub">Your '+esc(money(a.start))+' business account, run as real money. Orders go to Alpaca\'s paper exchange as limit orders, '+esc(money(FEE(),2))+' commission per contract each way. P/L is after commissions.</p>'
-  +'<div class="kpis"><div class="kpi"><span>Account value</span><b>'+esc(money(a.equity))+'</b><span class="'+cls(a.equity-a.start)+'">'+esc(pct((a.equity/a.start-1)*100))+' since start</span></div><div class="kpi"><span>Cash</span><b>'+esc(money(a.cash))+'</b><span>'+esc(money(a.settled))+' settled</span></div><div class="kpi"><span>Buying power</span><b>'+esc(money(a.room))+'</b><span>'+esc(money(a.target))+' per trade</span></div>'
-  +'<div class="kpi"><span>Open P/L</span><b class="'+cls(a.unreal)+'">'+esc(money(a.unreal))+'</b></div><div class="kpi"><span>Realized P/L</span><b class="'+cls(a.realized)+'">'+esc(money(a.realized))+'</b></div><div class="kpi"><span>Started</span><b>'+esc(money(a.start))+'</b><span>'+esc(fmtDate(S.config?.startDate))+'</span></div></div>'
+  el.innerHTML=''
+  +'<div class="kpis k3"><div class="kpi"><span>Account</span><b>'+esc(money(a.equity))+'</b><span class="'+cls(a.equity-a.start)+'">'+esc(pct((a.equity/a.start-1)*100))+' since start</span></div><div class="kpi"><span>Per trade</span><b>'+esc(money(Math.min(a.target,a.room)))+'</b><span>'+esc(money(a.room))+' buying power</span></div><div class="kpi"><span>Open P/L</span><b class="'+cls(a.unreal)+'">'+esc(money(a.unreal))+'</b><span>'+open.length+' open</span></div></div>'
   +'<div class="small">In trades '+esc(money(a.committed))+' of '+esc(money(a.cap))+' max (50% rule) · '+Math.round(a.sizePct*100)+'% per trade · Day trades '+a.dayTrades+(a.pdt?' of 3':'')+' (5 sessions)'+(a.unsettled>0?' · '+esc(money(a.unsettled))+' settles next session':'')+'</div><div class="meter'+(used>50?' over':'')+'"><i style="width:'+Math.min(100,used*2).toFixed(1)+'%"></i></div>'
-  +bline+ordersHtml()
+  +bline+'<h2>Open positions</h2>'+(open.length?open.map(row).join(''):'<div class="empty"><b>No open positions</b>Take a setup from Scout and it shows here once the entry confirms.</div>')
   +(pend.length?'<h2>Waiting to enter</h2>'+pend.map(t=>'<div class="row"><div><div class="t">'+esc(t.ticker)+' <span class="mu" style="font-weight:500">'+esc(t.label||'')+'</span></div><div class="m">'+esc(t.contracts)+' contracts, about '+esc(money(t.plannedCost))+'. Fills at the ask after the first hour if '+esc(t.ticker)+' and its index move '+(t.direction==='put'?'down':'up')+'.'+(t.entryNote?' '+esc(t.entryNote):'')+'</div></div><div class="v mu">Pending</div></div>').join(''):'')
-  +'<h2>Open positions</h2>'+(open.length?open.map(row).join(''):'<div class="empty"><b>No open positions</b>Take a setup from Scout and it shows here once the entry confirms.</div>')
-  +historyHtml()+ledgerHtml(a);
+  +ordersHtml()
+  +'<details style="margin-top:16px"><summary>Position history and cash ledger</summary>'+historyHtml()+ledgerHtml(a)+'</details>';
 }
 /* Every position Scout Desk ever opened, newest first. Tap one for its entry and exit pictures, debriefs and Alpaca fills. */
 function historyHtml(){
@@ -1126,7 +1132,7 @@ function readinessHtml(st){
   const last=st.closed.slice(-10);const w10=last.filter(t=>t.pnl>0).length;const deb=last.filter(t=>t.entryDebrief&&t.exitDebrief).length;
   const rows=[[st.n>=12,'Paper trades closed',Math.min(st.n,12)+' of 12',Math.min(1,st.n/12)],[last.length>=10&&w10>=7,'Wins in your last 10',w10+' of '+last.length+(last.length<10?' so far':'')+' · goal 7 of 10',last.length?Math.min(1,w10/7):0],[last.length>=10&&deb===last.length,'Entry and exit debriefs written',deb+' of '+last.length,last.length?deb/last.length:0]];
   const ready=rows.every(r=>r[0]);
-  return '<h2>Ready for real money?</h2><div class="ck"><div class="ckh"><span><b>'+(ready?'You meet the course\'s bar':'Keep paper trading')+'</b></span><span class="'+(ready?'ok':'meh')+'">'+rows.filter(r=>r[0]).length+' of 3</span></div>'
+  return '<h2>Go-live checklist</h2><div class="ck"><div class="ckh"><span><b>'+(ready?'You meet the course\'s bar':'Keep paper trading')+'</b></span><span class="'+(ready?'ok':'meh')+'">'+rows.filter(r=>r[0]).length+' of 3</span></div>'
    +rows.map(([ok,l,v,f])=>'<div><span class="'+(ok?'ok':'meh')+'">'+(ok?'✓':'○')+'</span><span>'+esc(l)+'<span class="meter" style="display:block;margin:6px 0 0"><i style="width:'+Math.max(2,f*100).toFixed(0)+'%"></i></span></span><b>'+esc(v)+'</b></div>').join('')+'</div>'
    +'<p class="small">'+(ready?'When you go live, start with a few hundred dollars and 1 or 2 contracts, and treat it as tuition. Going live is its own step that you approve: a live Alpaca account with options approval, live keys, and the same approve-at-night routine.':'The course says paper trade until you win about 7 of 10 across all four steps: spot, enter, manage, exit. If the market changes character (bull to bear), paper trade that market first too.')+'</p>';
 }
@@ -1137,12 +1143,15 @@ function weeksHtml(){
   const wks=[...set].sort().reverse().slice(0,8);
   return '<h2>Weekly debriefs</h2>'+wks.map(wk=>{const s=weekStats(wk);const done=!!S.reviews[wk]?.answers;const dr=!done&&!!S.reviews[wk]?.draftAnswers;return '<div class="row tap" data-week="'+esc(wk)+'"><div><div class="t">Week of '+esc(fmtDate(s.a))+(wk===cur?' <span class="tag">This week</span>':'')+'</div><div class="m">'+s.opened.length+' opened · '+s.closed.length+' closed'+(s.closed.length?' · '+s.w+' won':'')+'</div></div><div class="v '+(done?'up':dr?'':'mu')+'">'+(done?'Done':dr?'Ready to confirm':'To do')+'</div></div>'}).join('');
 }
-function plansHtml(){
-  const pend=S.proposals.filter(x=>x.status==='pending'),act=S.proposals.filter(x=>x.status==='approved');if(!pend.length&&!act.length)return '';
-  const card=x=>'<div class="ck" style="margin-bottom:10px"><div class="ckh"><span><b>'+esc(x.title)+'</b></span><span class="'+(x.status==='approved'?'ok':'meh')+'">'+(x.status==='approved'?'Active since '+esc(fmtDate((x.decidedAt||'').slice(0,10))):'Needs your OK')+'</span></div>'
-    +'<div><span></span><span>Change</span><b>'+esc(x.change)+'</b></div><div><span></span><span>Why</span><b>'+esc(x.why)+'</b></div>'+(x.evidence?'<div><span></span><span>Evidence</span><b>'+esc(x.evidence)+'</b></div>':'')
-    +'<div style="display:flex;gap:8px">'+(x.status==='pending'?'<button class="sm pri" data-plan-ok="'+esc(x.id)+'">Approve</button><button class="sm ghost" data-plan-no="'+esc(x.id)+'">Decline</button>':'<button class="sm ghost" data-plan-off="'+esc(x.id)+'">Retire</button>')+'</div></div>';
-  return '<h2>Plan updates</h2>'+(pend.length?'<p class="small">Suggested from your reviews. Nothing changes until you approve it.</p>'+pend.map(card).join(''):'')+(act.length?(pend.length?'<h2>Active adjustments</h2>':'')+act.map(card).join(''):'');
+function plansHtml(which){
+  const pend=S.proposals.filter(x=>x.status==='pending'),act=S.proposals.filter(x=>x.status==='approved');
+  const card=x=>'<div class="ck" style="margin-bottom:10px"><div class="ckh"><span><b>'+esc(x.title)+'</b></span><span class="'+(x.status==='approved'?'ok':'meh')+'">'+(x.status==='approved'?'Since '+esc(fmtDate((x.decidedAt||'').slice(0,10))):'Needs your OK')+'</span></div>'
+    +'<div><span></span><span style="grid-column:1/-1;font-size:14.5px">'+esc(x.change)+'</span></div>'
+    +'<details><summary style="font-size:14px;padding:6px 0">Why'+(x.evidence?' and evidence':'')+'</summary><p class="small" style="margin:0 0 8px">'+esc(x.why)+(x.evidence?'<br><br>'+esc(x.evidence):'')+'</p></details>'
+    +'<div style="display:flex;gap:8px;border-top:0;padding-top:4px">'+(x.status==='pending'?'<button class="sm pri" data-plan-ok="'+esc(x.id)+'">Approve</button><button class="sm ghost" data-plan-no="'+esc(x.id)+'">Decline</button>':'<button class="sm ghost" data-plan-off="'+esc(x.id)+'">Retire</button>')+'</div></div>';
+  if(which==='pending')return pend.length?'<h2 style="margin-top:6px">Rule changes to decide ('+pend.length+')</h2>'+pend.map(card).join(''):'';
+  if(which==='active')return act.length?'<details style="margin-top:10px"><summary>Rule changes in effect ('+act.length+')</summary>'+act.map(card).join('')+'</details>':'';
+  return plansHtml('pending')+plansHtml('active');
 }
 function periodOf(kind,ds){const y=ds.slice(0,4),m=+ds.slice(5,7);return kind==='month'?ds.slice(0,7):kind==='quarter'?y+'-Q'+Math.ceil(m/3):y}
 function periodRange(key){if(/^\d{4}-\d{2}$/.test(key)){const [y,m]=key.split('-').map(Number);const end=new Date(Date.UTC(y,m,0));return [key+'-01',end.toISOString().slice(0,10)]}
@@ -1297,9 +1306,9 @@ function routineFor(ds){
     const wk=isoWeek(addDays(ds,-1));const ready=['month','quarter','year'].flatMap(k=>reviewKeys(k)).filter(k=>reviewState(k)==='ready');
     const pend=S.proposals.filter(x=>x.status==='pending');
     blocks.push({id:'week',start:14*60,end:15*60,time:'2 to 3 PM',title:'Weekly review',steps:[
-      {id:'wk',t:'Confirm this week\'s debrief',auto:S.reviews[wk]?.answers?'Confirmed':null,why:S.reviews[wk]?.draftAnswers?'Drafted for you. Read it, then confirm or talk it through with Claude.':'Drafted Friday night from your trades.',go:'week:'+wk},
+      {id:'wk',t:'Confirm this week\'s debrief',auto:S.reviews[wk]?.answers?'Confirmed':null,why:S.reviews[wk]?.draftAnswers?'Drafted for you. Read it, then confirm or edit it.':'Drafted Friday night from your trades.',go:'week:'+wk},
       {id:'per',t:'Confirm any monthly, quarterly or yearly review',auto:ready.length?null:'None waiting',why:ready.map(periodLabel).join(', '),go:ready[0]?'period:'+ready[0]:'log'},
-      {id:'plan',t:'Approve or decline plan updates',auto:pend.length?null:'None waiting',why:pend.map(p=>p.title).join(' · '),go:'planner:plan'},
+      {id:'plan',t:'Approve or decline rule changes',auto:pend.length?null:'None waiting',why:pend.length?pend.length+' waiting in Planner, Plan.':'',go:'planner:plan'},
       {id:'hab',t:'Pick one of the 16 habits to work on next week',why:'Write it in this week\'s debrief, so it goes in your record.',go:'week:'+wk}]});
   }
   const mark=S.routine[ds]?.done||{};const now=ctToday(),m=ctMin();
@@ -1430,54 +1439,59 @@ const goalFmt=(g,v)=>g.metric==='pnl'||g.unit==='$'?money(v):g.metric==='winrate
 function taskRow(t){
   const today=ctToday(),od=!t.done&&t.due&&t.due<today,dt=t.due===today,open=S.open==='t_'+t.id;
   return '<div class="row tsk"><button class="tbx'+(t.done?' on':'')+'" data-tdone="'+esc(t.id)+'" aria-label="'+(t.done?'Mark not done':'Mark done')+'">'+(t.done?'✓':'')+'</button>'
-   +'<div class="tap" data-topen="'+esc(t.id)+'"><div class="t'+(t.done?' mu':'')+'">'+esc(t.title)+'</div><div class="m">'+(t.done?'Done '+esc(fmtDate((t.doneAt||'').slice(0,10))):t.due?'<span class="'+(od?'dn':'')+'">'+(od?'Overdue · ':dt?'Today · ':'')+esc(fmtDate(t.due))+'</span>':'No date')+(t.notes&&!open?' · '+esc(String(t.notes).split('\n')[0].slice(0,90)):'')+'</div></div>'
+   +'<div class="tap" data-topen="'+esc(t.id)+'"><div class="t'+(t.done?' mu':'')+'">'+esc(t.title)+'</div><div class="m">'+(t.done?'Done '+esc(fmtDate((t.doneAt||'').slice(0,10))):t.due?'<span class="'+(od?'dn':'')+'">'+(od?'Overdue · ':dt?'Today · ':'')+esc(fmtDate(t.due))+'</span>'+(t.notes&&!open?' · ':''):'')+(t.notes&&!open?esc(String(t.notes).split('\n')[0]):'')+'</div></div>'
    +(open?'<form class="full" data-tedit="'+esc(t.id)+'"><input name="title" value="'+esc(t.title)+'" aria-label="To-do"><textarea name="notes" class="big" placeholder="Notes" style="margin-top:8px">'+esc(t.notes||'')+'</textarea><div class="inl"><input type="date" name="due" value="'+esc(t.due||'')+'" aria-label="Due date"><button class="pri sm" type="submit">Save</button><button type="button" class="ghost sm" data-tdel="'+esc(t.id)+'">'+(S.arm==='t_'+t.id?'Tap again to delete':'Delete')+'</button><button type="button" class="ghost sm" data-cancel>Close</button></div></form>':'')+'</div>';
 }
 function eventRow(e,showDate){
   const open=S.open==='e_'+e.id&&!e.auto;
-  return '<div class="row'+(e.auto?'':' tap')+'"'+(e.auto?(e.trade?' data-trade="'+esc(e.trade)+'"':''):' data-eopen="'+esc(e.id)+'"')+'><div><div class="t">'+esc(e.title)+'</div><div class="m">'+(showDate?esc(fmtDate(e.date))+(e.time?' · ':''):'')+(e.time?esc(fmtClock(e.time))+' CT':showDate?'':'All day')+(e.kind&&e.kind!=='other'?' · '+esc(EV_KIND[e.kind]||e.kind):'')+(e.repeat==='weekly'?' · every week':'')+(e.notes&&!open?' · '+esc(String(e.notes).slice(0,90)):'')+'</div></div><div class="v mu">'+(e.auto?'':'›')+'</div>'
+  return '<div class="row'+(e.auto?'':' tap')+'"'+(e.auto?(e.trade?' data-trade="'+esc(e.trade)+'"':''):' data-eopen="'+esc(e.id)+'"')+'><div><div class="t">'+esc(e.title)+'</div><div class="m">'+(showDate?esc(fmtDate(e.date))+(e.time?' · ':''):'')+(e.time?esc(fmtClock(e.time))+' CT':showDate?'':'All day')+(e.kind&&e.kind!=='other'?' · '+esc(EV_KIND[e.kind]||e.kind):'')+(e.repeat==='weekly'?' · every week':'')+'</div></div><div class="v mu">'+(e.auto?'':'›')+'</div>'
    +(open?'<form class="full" data-eedit="'+esc(e.id)+'" style="margin-top:6px"><input name="title" value="'+esc(e.title)+'"><div class="inl"><input type="date" name="date" value="'+esc(e.series||e.date)+'"><input type="time" name="time" value="'+esc(e.time||'')+'"></div><textarea name="notes" class="big" placeholder="Notes" style="margin-top:8px">'+esc(e.notes||'')+'</textarea><label class="chk"><input type="checkbox" name="repeat"'+(e.repeat==='weekly'?' checked':'')+'> Repeats every week</label><div class="inl"><button class="pri sm" type="submit">Save</button><button type="button" class="ghost sm" data-edel="'+esc(e.id)+'">'+(S.arm==='e_'+e.id?'Tap again to delete':'Delete')+'</button><button type="button" class="ghost sm" data-cancel>Close</button></div></form>':'')+'</div>';
 }
 const item=(ic,c,t,m,attr)=>'<div class="pb tap '+c+'" '+attr+'><span class="ic" aria-hidden="true">'+ic+'</span><div style="flex:1"><b>'+t+'</b>'+(m?'<div class="m">'+m+'</div>':'')+'</div><span class="mu">›</span></div>';
 
 /* --- Today: only what needs you --- */
 function vToday(el){
-  const today=ctToday(),r=routineFor(today),out=[];
-  if(S.status&&S.status.ok===false)out.push(item('!','need','The last automatic run needs attention',esc(S.status.message||'')+' ('+esc(fmtTime(S.status.at))+')','data-go="scout"'));
-  const bk=S.broker;if(bk&&(bk.positionsMatch===false||bk.tradingBlocked))out.push(item('!','need',bk.tradingBlocked?'Alpaca says trading is blocked':'Positions don\'t match Alpaca',esc((bk.mismatches||[]).join('; ')),'data-go="trades"'));
-  for(const t of S.trades.filter(x=>x.status==='open'&&x.alert))out.push(item('!','need',esc(t.ticker)+': '+esc(t.alert),'Open the trade and check it against its exit plan.','data-trade="'+esc(t.id)+'"'));
+  const today=ctToday(),r=routineFor(today),md=r.md;
+  /* the one routine block that matters now: the one running, else the next one, else today's last */
+  const pickB=r.blocks.find(b=>b.state==='now')||r.blocks.find(b=>b.state==='later'&&!b.optional)||r.blocks.filter(b=>!b.optional).slice(-1)[0];
+  const blk=pickB&&(pickB.state!=='now'&&pickB.optional?null:pickB);
+  const alerts=[];
+  if(S.status&&S.status.ok===false)alerts.push(item('!','need','The last automatic run needs attention',esc(S.status.message||'')+' ('+esc(fmtTime(S.status.at))+')','data-go="scout"'));
+  const bk=S.broker;if(bk&&(bk.positionsMatch===false||bk.tradingBlocked))alerts.push(item('!','need',bk.tradingBlocked?'Alpaca says trading is blocked':'Positions don\'t match Alpaca',esc((bk.mismatches||[]).join('; ')),'data-go="trades"'));
+  for(const t of S.trades.filter(x=>x.status==='open'&&x.alert))alerts.push(item('!','need',esc(t.ticker)+': '+esc(t.alert),'Check it against its exit plan.','data-trade="'+esc(t.id)+'"'));
+  for(const o of S.orders.filter(o=>o.status==='working'&&o.askNow))alerts.push(item('$','need',esc(o.ticker)+' order needs a new max price','The ask moved to '+esc(money(o.askNow,2))+'. Approve it or cancel.','data-go="trades"'));
+  /* picks only show here when today's routine block isn't already asking for them */
   const sc=S.scouts[0];const und=sc&&sc.forSession>=etToday()?(sc.picks||[]).filter(p=>!S.decisions[sc.date+'_'+p.ticker]):[];
-  if(und.length)out.push(item(String(und.length),'need','Take or pass '+(und.length>1?und.length+' picks':und[0].ticker)+' for '+esc(fmtDate(sc.forSession)),esc(und.map(p=>p.ticker+' '+p.direction+' · score '+p.score).join(', ')),'data-go="scout"'));
-  for(const o of S.orders.filter(o=>o.status==='working'&&o.askNow))out.push(item('$','need',esc(o.ticker)+' order needs a new max price','The ask moved to '+esc(money(o.askNow,2))+'. Approve or cancel it.','data-go="trades"'));
-  const deb=S.trades.filter(t=>t.status==='closed'&&t.exitDebrief&&!t.exitDebrief.confirmed);
-  if(deb.length)out.push(item('✎','need','Confirm '+(deb.length>1?deb.length+' exit debriefs':'the '+esc(deb[0].ticker)+' exit debrief'),esc(deb.map(t=>t.ticker).join(', ')),'data-go="trades"'));
-  const pend=S.proposals.filter(x=>x.status==='pending');
-  if(pend.length)out.push(item(String(pend.length),'need',pend.length+' rule change'+(pend.length>1?'s wait':' waits')+' for your OK',esc(pend.map(p=>p.title).join(' · ')),'data-go="planner:plan"'));
-  const ready=['week','month','quarter','year'].flatMap(k=>reviewKeys(k)).filter(k=>reviewState(k)==='ready');
-  for(const k of ready.slice(0,3))out.push(item('✓','need',(/-W\d\d$/.test(k)?'Weekly debrief, week of '+esc(fmtDate(weekRange(k)[0])):esc(periodLabel(k))+' review')+' is ready to confirm','Drafted from your trades. Read it and confirm.',/-W\d\d$/.test(k)?'data-week="'+esc(k)+'"':'data-period="'+esc(k)+'"'));
-  const st=stats(),sk=streaks();
-  if(st.lossStreak>=3)out.push(item('!','need','Three losses in a row','The course says step back and review before the next trade.','data-go="log"'));
-  if(sk.w>=5)out.push(item('!','need',sk.w+' wins in a row','Slow down and guard against ego. Same size, same rules.','data-go="trades"'));
+  if(und.length&&blk?.id!=='biz')alerts.push(item(String(und.length),'need','Take or pass '+(und.length>1?und.length+' picks':und[0].ticker)+' for '+esc(fmtDate(sc.forSession)),esc(und.map(p=>p.ticker+' '+p.direction).join(', ')),'data-go="scout"'));
+  if(md){const st=stats(),sk=streaks();
+    if(st.lossStreak>=3)alerts.push(item('!','need','Three losses in a row','Review before the next trade.','data-go="log"'));
+    if(sk.w>=5)alerts.push(item('!','need',sk.w+' wins in a row','Same size, same rules. Guard against ego.','data-go="trades"'))}
   const p=S.pbic||{},wd=dow(today),wk=addDays(today,-((wd+6)%7));
-  if(!(p.week>=wk&&p.state==='captured')&&wd!==1)out.push(item('!','need','This week\'s Inner Circle call still needs grabbing','Turn on your PC and open Brave. It is checked every hour, 7:17 AM to 11:17 PM, Tuesday to Saturday.','data-go="planner:calendar"'));
+  if(!(p.week>=wk&&p.state==='captured')&&wd>=2&&wd<=6)alerts.push(item('!','need','Inner Circle call not grabbed yet','Turn on your PC and open Brave. It checks every hour until 11:17 PM.','data-go="planner:calendar"'));
   const due=openTasks().filter(t=>t.due&&t.due<=today);
-  const evs=eventsBetween(today,addDays(today,1));
-  const any=out.length||due.length||evs.length;
-  el.innerHTML='<h1>Today</h1><p class="sub">'+esc(dayLabel(today))+'. '+esc(shiftLine(r))+'</p>'
-   +(r.blocks.length?todayCard():'')
-   +(out.length?'<h2>Needs you</h2>'+out.join(''):'')
-   +(due.length?'<h2>To-dos due</h2>'+due.map(taskRow).join(''):'')
-   +(evs.length?'<h2>Today and tomorrow</h2>'+evs.map(e=>eventRow(e,e.date!==today)).join(''):'')
-   +(any?'':'<div class="empty"><b>All clear</b>Nothing needs you right now.'+(r.blocks.length?'':' '+(r.holiday?'Market closed for '+esc(r.holiday)+'.':'No business tasks today.'))+'</div>')
-   +(()=>{const a=addDays(today,2),b=addDays(today,8);const up=[...openTasks().filter(t=>t.due&&t.due>today&&t.due<=b).map(t=>({d:t.due,h:taskRow(t)})),...eventsBetween(a,b).map(e=>({d:e.date,h:eventRow(e,1)}))].sort((x,y)=>x.d.localeCompare(y.d));
-      return up.length?'<details><summary>Coming up this week ('+up.length+')</summary>'+up.map(x=>x.h).join('')+'</details>':''})();
+  const evs=eventsBetween(today,today);
+  const yest=missedDays().filter(x=>x.ds===addDays(today,-1)||(x.ds<today&&!md&&x.ds>=addDays(today,-3))).slice(-1)[0];
+  const stepsLeft=blk?blk.steps.filter(s=>!s.done&&!s.auto).length:0;
+  const blockHtml=b=>{const d=b.steps.filter(s=>s.done).length,all=d===b.steps.length;
+    return '<div class="rt'+(all?' done':'')+'"><div class="rh"><b>'+esc(b.title)+'</b><span class="'+(b.state==='now'?'':'mu')+'">'+esc(b.time)+(b.state==='now'?' · now':b.state==='later'?' · later':'')+'</span></div>'
+     +(all?'<div class="rl mu" style="font-size:14px">All '+b.steps.length+' steps done.</div>':b.steps.map(s=>'<div class="st'+(s.missed?' miss':'')+'"><button class="bx'+(s.done?' on':'')+'" '+(s.auto?'disabled aria-label="Done automatically"':'data-rtick="'+today+'|'+s.id+'" aria-label="Mark done"')+'>'+(s.done?'✓':'')+'</button><div'+(s.go&&!s.done?' class="tap" data-go="'+esc(s.go)+'"':'')+'><div class="t'+(s.done?' mu':'')+'">'+esc(s.t)+(s.go&&!s.done?' <span class="mu">›</span>':'')+'</div>'+(!s.done&&(s.why||s.missed)?'<div class="m">'+(s.missed?'Missed. ':'')+esc(s.why||'')+'</div>':'')+'</div></div>').join(''))
+     +'<div class="rl small" style="padding:4px 0 12px"><span class="lnk" data-routine="'+today+'">Full routine</span></div></div>'};
+  el.innerHTML='<h1>Today</h1><div class="daysub"><span>'+esc(dayLabel(today))+'</span><span class="'+(r.on?'on':'')+'">'+(r.on?'Shift tonight 6 PM–6 AM':'Off tonight')+'</span>'+(r.holiday?'<span>Market closed: '+esc(r.holiday)+'</span>':!md?'<span>Market closed</span>':'')+'</div>'
+   +(alerts.length?'<div class="sec">Heads up</div>'+alerts.join(''):'')
+   +(blk?'<div class="sec">'+(blk.state==='now'?'Now':blk.state==='later'?'Next':'Today\'s routine')+'</div>'+blockHtml(blk):'')
+   +(yest?'<p class="small" style="margin:-4px 0 0"><span class="lnk" data-routine="'+yest.ds+'">'+esc(dayLabel(yest.ds))+': '+yest.miss.length+' step'+(yest.miss.length>1?'s':'')+' skipped. Tick any you did.</span></p>':'')
+   +(due.length?'<div class="sec">Due</div>'+due.map(taskRow).join(''):'')
+   +(evs.length?'<div class="sec">On the calendar</div>'+evs.map(e=>eventRow(e,0)).join(''):'')
+   +(!alerts.length&&!stepsLeft&&!due.length&&!evs.length?'<div class="empty"><b>All clear</b>'+(blk?'Today\'s routine is done.':'No business tasks today.')+' Nothing needs you.</div>':'')
+   +(()=>{const a=addDays(today,1),b=addDays(today,7);const up=[...openTasks().filter(t=>t.due&&t.due>today&&t.due<=b).map(t=>({d:t.due,h:taskRow(t)})),...eventsBetween(a,b).map(e=>({d:e.date,h:eventRow(e,1)}))].sort((x,y)=>x.d.localeCompare(y.d));
+      return up.length?'<details style="margin-top:14px"><summary>Next 7 days ('+up.length+')</summary>'+up.map(x=>x.h).join('')+'</details>':''})();
 }
 
 /* --- Planner: goals, to-dos, calendar, business plan --- */
 const PSEG=[['goals','Goals'],['todo','To-do'],['calendar','Calendar'],['plan','Plan']];
 function vPlanner(el){
   const seg=PSEG.some(x=>x[0]===S.pseg)?S.pseg:'goals';
-  el.innerHTML='<h1>Planner</h1><p class="sub">Where the business is going and what\'s next. Done items move to the Log on their own.</p>'
+  el.innerHTML='<h1>Planner</h1>'
    +'<div class="seg">'+PSEG.map(([k,l])=>'<button data-pseg="'+k+'" class="'+(seg===k?'on':'')+'">'+l+(k==='todo'&&openTasks().length?' ('+openTasks().length+')':'')+(k==='plan'&&S.proposals.some(x=>x.status==='pending')?' •':'')+'</button>').join('')+'</div>'
    +({goals:goalsHtml,todo:todoHtml,calendar:calendarHtml,plan:planTabHtml})[seg]();
 }
@@ -1491,9 +1505,9 @@ function goalsHtml(){
        +'<label class="fld">Tracks</label><select name="metric"><option value="">I update it myself</option>'+Object.entries(GOAL_METRIC).map(([k,m])=>'<option value="'+k+'"'+(g.metric===k?' selected':'')+'>'+esc(m.label)+'</option>').join('')+'</select>'
        +'<div class="inl">'+(g.metric?'':'<label style="flex:1 1 120px"><span class="fld">Now</span><input name="current" inputmode="decimal" value="'+esc(g.current??'')+'"></label>')+'<label style="flex:1 1 120px"><span class="fld">Target</span><input name="target" inputmode="decimal" value="'+esc(g.target??'')+'"></label><label style="flex:1 1 150px"><span class="fld">By</span><input type="date" name="due" value="'+esc(g.due||'')+'"></label></div>'
        +'<div class="inl"><button class="pri sm" type="submit">Save</button><button type="button" class="ghost sm" data-gdel="'+esc(g.id)+'">'+(S.arm==='g_'+g.id?'Tap again to delete':'Delete')+'</button><button type="button" class="ghost sm" data-cancel>Close</button></div></form>':'')+'</div>'};
-  return (gs.length?gs.map(card).join(''):'<div class="empty"><b>No goals with numbers yet</b>Add 1 to 3 below. Process goals work best while paper trading, like "Win 7 of my last 10" or "Write every debrief."</div>')
+  return (gs.length?gs.map(card).join(''):'<div class="empty"><b>No goals yet</b>Add 1 to 3, like "Win 7 of my last 10".</div>')
    +'<form id="gaddf" class="inl" style="margin-top:12px"><input name="title" placeholder="Add a goal" data-draft="g_new" value="'+draftVal('g_new')+'"><input name="target" inputmode="decimal" placeholder="Target" style="flex:0 1 110px"><button class="pri" type="submit">Add</button></form>'
-   +readinessHtml(stats());
+   +readinessHtml(stats()).replace(/<p class="small">[\s\S]*<\/p>$/,'');
 }
 function todoHtml(){
   const today=ctToday(),ts=openTasks();const g=[['Overdue',ts.filter(t=>t.due&&t.due<today)],['Today',ts.filter(t=>t.due===today)],['Coming up',ts.filter(t=>t.due&&t.due>today)],['No date',ts.filter(t=>!t.due)]].filter(x=>x[1].length);
@@ -1504,7 +1518,7 @@ function todoHtml(){
 }
 function calendarHtml(){
   const today=ctToday(),evs=eventsBetween(today,addDays(today,45));const by={};for(const e of evs)(by[e.date]??=[]).push(e);
-  return '<form id="eaddf" style="margin-bottom:6px"><input name="title" placeholder="Add an event, call or deadline" data-draft="e_new" value="'+draftVal('e_new')+'"><div class="inl"><input type="date" name="date" aria-label="Date" required><input type="time" name="time" aria-label="Time"><select name="kind" aria-label="Kind">'+Object.entries(EV_KIND).map(([k,l])=>'<option value="'+k+'">'+l+'</option>').join('')+'</select></div><label class="chk"><input type="checkbox" name="repeat"> Repeats every week</label><button class="pri" type="submit" style="width:100%">Add to calendar</button></form>'
+  return '<details style="margin-bottom:4px"><summary>Add an event</summary><form id="eaddf" style="margin-bottom:6px"><input name="title" placeholder="Add an event, call or deadline" data-draft="e_new" value="'+draftVal('e_new')+'"><div class="inl"><input type="date" name="date" aria-label="Date" required><input type="time" name="time" aria-label="Time"><select name="kind" aria-label="Kind">'+Object.entries(EV_KIND).map(([k,l])=>'<option value="'+k+'">'+l+'</option>').join('')+'</select></div><label class="chk"><input type="checkbox" name="repeat"> Repeats every week</label><button class="pri" type="submit" style="width:100%">Add to calendar</button></form></details>'
    +(evs.length?Object.entries(by).map(([d,xs])=>'<div class="tl">'+(d===today?'Today · ':d===addDays(today,1)?'Tomorrow · ':'')+esc(dayLabel(d))+'</div>'+xs.map(e=>eventRow(e,0)).join('')).join(''):'<div class="empty"><b>Nothing on the calendar</b>The next 45 days are open.</div>')
    +'<p class="small" style="margin-top:12px">Shows the next 45 days. Market holidays and each open trade\'s 30-day exit date are added on their own. Past events drop off.</p>';
 }
@@ -1512,10 +1526,10 @@ const PLAN_F=[['purpose','Why this business'],['strategy','Strategy'],['capital'
 const NONNEG=['Paper trade until you win 7 out of 10.','Trade with the broad-market trend.','The same dollar amount in every trade.','Set an exit before or right after every entry.','Open interest of at least 100, and a spread under 10%.','Close every option at least 30 days before it expires.','Never more than 50% of the account in trades at once.','Only take trades that grade 8, 9 or 10.'];
 function planTabHtml(){
   const p=S.plan||{},edit=S.open==='plan';
-  return (edit?'<form id="planf">'+PLAN_F.map(([k,l])=>'<label class="fld">'+l+'</label><textarea name="'+k+'" class="big">'+esc(p[k]||'')+'</textarea>').join('')+'<div class="inl"><button class="pri" type="submit">Save plan</button><button type="button" class="ghost" data-cancel>Cancel</button></div></form>'
-     :'<h2 style="margin-top:6px">Business plan</h2><div class="plan2">'+PLAN_F.map(([k,l])=>'<div><span>'+l+'</span><b style="font-weight:400;white-space:pre-wrap">'+(p[k]?esc(p[k]):'<span class="mu">Not decided yet</span>')+'</b></div>').join('')+'</div><div class="act" style="padding:10px 0 0"><button class="ghost sm" data-planedit>Edit plan</button>'+(p.updatedAt?'<span class="small">Updated '+esc(fmtDate(p.updatedAt.slice(0,10)))+'</span>':'')+'</div>')
-   +plansHtml()
+  return plansHtml('pending')+(edit?'<form id="planf">'+PLAN_F.map(([k,l])=>'<label class="fld">'+l+'</label><textarea name="'+k+'" class="big">'+esc(p[k]||'')+'</textarea>').join('')+'<div class="inl"><button class="pri" type="submit">Save plan</button><button type="button" class="ghost" data-cancel>Cancel</button></div></form>'
+     :'<h2'+(S.proposals.some(x=>x.status==='pending')?'':' style="margin-top:6px"')+'>Business plan</h2><div class="plan2">'+PLAN_F.map(([k,l])=>'<div><span>'+l+'</span><b style="font-weight:400;white-space:pre-wrap">'+(p[k]?esc(p[k]):'<span class="mu">Not decided yet</span>')+'</b></div>').join('')+'</div><div class="act" style="padding:10px 0 0"><button class="ghost sm" data-planedit>Edit plan</button>'+(p.updatedAt?'<span class="small">Updated '+esc(fmtDate(p.updatedAt.slice(0,10)))+'</span>':'')+'</div>')
    +'<h2>The non-negotiables</h2><div class="ck">'+NONNEG.map((x,i)=>'<div><span class="ok">'+(i+1)+'</span><span>'+esc(x)+'</span></div>').join('')+'</div>'
+   +plansHtml('active')
    +'<details style="margin-top:10px"><summary>Full PB Code playbook</summary><div class="note">'+(S.playbook?esc(S.playbook.trim()):'<span class="mu">Loading…</span>')+'</div></details>';
 }
 
@@ -1524,13 +1538,13 @@ function vLog(el){
   const st=stats(),done=S.tasks.filter(t=>t.done).length,pl=S.proposals.filter(x=>x.status!=='pending').length;
   const days=new Set(S.chat.map(m=>ctDate(m.at))).size;
   const f=(k,ic,t,m)=>'<div class="row tap" data-logf="'+k+'"><div style="display:flex;gap:12px;align-items:center"><span class="fic" aria-hidden="true">'+ic+'</span><div><div class="t">'+t+'</div><div class="m">'+m+'</div></div></div><div class="v mu">›</div></div>';
-  el.innerHTML='<h1>Log</h1><p class="sub">Everything that\'s done, filed by type and then by date.</p>'
-   +'<div class="kpis"><div class="kpi"><span>Win rate</span><b>'+(st.n?Math.round(st.w/st.n*100)+'%':'-')+'</b><span>'+st.w+' of '+st.n+'</span></div><div class="kpi"><span>Realized P/L</span><b class="'+cls(st.pnl)+'">'+esc(money(st.pnl))+'</b></div></div>'
-   +'<h2>Folders</h2>'
+  el.innerHTML='<h1>Log</h1>'
+   +(!st.n?'':'<div class="kpis"><div class="kpi"><span>Win rate</span><b>'+(st.n?Math.round(st.w/st.n*100)+'%':'-')+'</b><span>'+st.w+' of '+st.n+'</span></div><div class="kpi"><span>Realized P/L</span><b class="'+cls(st.pnl)+'">'+esc(money(st.pnl))+'</b></div></div>')
+   +(st.n?'<h2>Folders</h2>':'')
    +f('trades','▤','Trades',st.n+' closed'+(S.trades.some(t=>t.status==='open')?' · open ones are in Desk':''))
-   +f('scouts','◎','Scout lists','Every nightly list and what you decided')
-   +f('reviews','✓','Reviews','Weekly debriefs, monthly, quarterly and yearly reviews')
-   +f('perf','↗','Performance','Equity curve, results by setup, what Claude is learning')
+   +f('scouts','◎','Scout lists',S.scouts.length?'Every nightly list and what you decided':'None yet')
+   +f('reviews','✓','Reviews',(()=>{const n=['week','month','quarter','year'].flatMap(k=>reviewKeys(k)).filter(k=>reviewState(k)==='ready').length;return n?n+' ready to confirm':'Weekly, monthly, quarterly, yearly'})())
+   +f('perf','↗','Performance',st.n?'Equity curve and results by setup':'Starts with your first closed trade')
    +f('plans','§','Rule changes',pl+' decided')
    +f('tasks','☑','Done to-dos',done+' done')+ghSettings();
 }
