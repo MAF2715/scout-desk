@@ -1341,7 +1341,7 @@ function todayCard(){
 function vRoutine(el,ds){
   const today=ctToday();const r=routineFor(ds);
   const days=[];for(let i=-3;i<=10;i++)days.push(addDays(today,i));
-  el.innerHTML='<div class="back"><button class="ghost" data-back>← Today</button></div><h1>'+(ds===today?'Today\'s routine':esc(dayLabel(ds)))+'</h1><p class="sub">Same steps, same order, every market day. Steps the app can see tick themselves. Tick the rest when you\'ve done them. '+esc(shiftLine(r))+'</p>'
+  el.innerHTML='<div class="back"><button class="ghost" data-back>← Today</button></div><h1>'+(ds===today?'Today\'s routine':esc(dayLabel(ds)))+'</h1><p class="sub">'+esc(shiftLine(r))+'</p>'
   +'<div class="days">'+days.map(d=>{const x=routineFor(d);const miss=x.blocks.some(b=>b.steps.some(s=>s.missed))&&d>=ROUTINE_START;return '<button class="day'+(d===ds?' on':'')+(miss?' miss':'')+'" data-rday="'+d+'"><span>'+new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'})+'</span><b>'+(+d.slice(8))+'</b><i>'+(x.on?'Shift':'Off')+'</i></button>'}).join('')+'</div>'
   +(r.blocks.length?r.blocks.map(b=>'<div class="rt"><div class="rh"><b>'+esc(b.title)+(b.optional?' (optional)':'')+'</b><span class="'+(b.state==='now'?'':'mu')+'">'+esc(b.time)+(b.state==='now'?' · now':'')+'</span></div>'
     +b.steps.map((s,i)=>'<div class="st'+(s.missed?' miss':'')+'"><button class="bx'+(s.done?' on':'')+'" '+(s.auto?'disabled aria-label="Done automatically"':'data-rtick="'+ds+'|'+s.id+'" aria-label="Mark done"')+'>'+(s.done?'✓':'')+'</button><div><div class="t">'+(i+1)+'. '+esc(s.t)+'</div>'
