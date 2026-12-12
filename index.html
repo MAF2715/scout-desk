@@ -1582,6 +1582,8 @@ async function plannerClick(d,b){
   if(d.gdel){if(S.arm!=='g_'+d.gdel){S.arm='g_'+d.gdel;render();return true}S.arm=null;S.open=null;await S.db.doc('goals/'+d.gdel).delete();toast('Goal deleted');return true}
   if('planedit' in d){S.open='plan';render();return true}
   if(d.redit){S.open='r_'+d.redit;render();return true}
+  if('ghcopy' in d){try{await navigator.clipboard.writeText(ghToken());toast('Key copied. Paste it in the home screen app.')}catch(e){toast('Copy didn\'t work here. Make a new key instead.')}return true}
+  if('ghpaste' in d){try{const t=(await navigator.clipboard.readText()).trim();const i=$('#tokin');if(i)i.value=t;toast(t?'Pasted. Tap Connect.':'Clipboard is empty')}catch(e){toast('Tap the box and paste instead.')}return true}
   if('ghrefresh' in d){await S.db.refresh();toast('Up to date');return true}
   if('ghout' in d){if(S.arm!=='ghout'){S.arm='ghout';render();return true}try{localStorage.removeItem(GH.key);localStorage.removeItem(CACHE_KEY)}catch(e){}location.reload();return true}
   return false;
@@ -1610,7 +1612,7 @@ async function plannerSubmit(f){
 /* ---------- first run on a new phone: connect the private data repo ---------- */
 function vSetup(el){
   el.innerHTML='<h1>Connect your data</h1><p class="sub">Scout Desk keeps your trades, scout lists and plans in your private GitHub repo, '+esc(GH.owner+'/'+GH.repo)+'. Paste a GitHub key once and this phone remembers it. It never leaves this phone except to talk to GitHub.</p>'
-  +'<form id="tokf"><input name="tok" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key"><button class="pri" type="submit" style="width:100%;margin-top:10px">Connect</button></form>'
+  +'<div class="note" style="margin-bottom:12px"><b>Already set up in Safari?</b> iPhone keeps a home screen app separate from Safari, so the key goes in once here too. In Safari, open Scout Desk, then Log, then Data and this phone, and tap Copy my key. Come back here and tap Paste.</div>'+'<form id="tokf"><input name="tok" id="tokin" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key"><div class="inl"><button type="button" data-ghpaste style="flex:1">Paste</button><button class="pri" type="submit" style="flex:2">Connect</button></div></form>'
   +(S.tokErr?'<div class="note warn" style="margin-top:12px"><b>That key didn\'t work.</b> '+esc(S.tokErr)+'</div>':'')
   +'<h2>Make the key (2 minutes)</h2><div class="rt"><div class="st"><span>1</span><div><div class="t">On github.com, open Settings, then Developer settings, then Fine-grained tokens</div><div class="m">Tap Generate new token.</div></div></div>'
   +'<div class="st"><span>2</span><div><div class="t">Name it Scout Desk and pick an expiration</div><div class="m">The longest is a year. The app asks again when it runs out.</div></div></div>'
@@ -1625,7 +1627,7 @@ async function setupSubmit(f){
     return true}
   return false;
 }
-const ghSettings=()=>'<details style="margin-top:18px"><summary>Data and this phone</summary><div class="note">Data lives in your private repo '+esc(GH.owner+'/'+GH.repo)+'. The app checks it for updates every 45 seconds while open.</div><div class="act" style="padding:10px 0 0"><button class="ghost sm" data-ghrefresh>Check for updates now</button><button class="ghost sm" data-ghout>'+(S.arm==='ghout'?'Tap again to disconnect':'Disconnect this phone')+'</button></div></details>';
+const ghSettings=()=>'<details style="margin-top:18px"><summary>Data and this phone</summary><div class="note">Data lives in your private repo '+esc(GH.owner+'/'+GH.repo)+'. The app checks it for updates every 45 seconds while open.</div><div class="act" style="padding:10px 0 0"><button class="ghost sm" data-ghcopy>Copy my key</button><button class="ghost sm" data-ghrefresh>Check for updates now</button><button class="ghost sm" data-ghout>'+(S.arm==='ghout'?'Tap again to disconnect':'Disconnect this phone')+'</button></div></details>';
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
