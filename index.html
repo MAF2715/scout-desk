@@ -867,7 +867,7 @@ function vScout(el){
     +sc.watchOnly.map(w=>'<div class="row tap" data-chart="'+esc(w.ticker)+'"><div><div class="t">'+esc(w.ticker)+' <span class="tag '+(w.direction==='put'?'put':'call')+'">'+(w.direction==='put'?'Put':'Call')+'</span></div><div class="m">'+esc((w.why||[]).join(' '))+(w.biasAgrees?'':' Against the index bias.')+'</div></div><div class="v mu">Watch</div></div>').join(''):'')
   +(sc.nearMisses?.length?'<h2>On watch for tomorrow</h2><div class="note">'+sc.nearMisses.map(esc).join('\n')+'</div>':'')
   +(sc.closestMisses?.length||sc.watchOnly?.length||sc.nearMisses?.length?'</details>':'');
-  el.insertAdjacentHTML('beforeend','<h2>Practice</h2>'+drillCard());
+  if(!picks.length)el.insertAdjacentHTML('beforeend','<h2>Practice</h2>'+drillCard());
 }
 
 /* ---------- markets ---------- */
