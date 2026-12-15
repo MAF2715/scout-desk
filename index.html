@@ -561,14 +561,14 @@ function drawPlan(ctx,g){
   if(!o.compact&&pl.opt){const L2=[];const op=pl.opt;
     if(pl.exit){L2.push(['Option in '+fm(op)+(pl.exit.opt!=null?' · out '+fm(pl.exit.opt):''),C.ink]);if(pl.exit.pnl!=null)L2.push([(pl.exit.pnl>=0?'+':'-')+'$'+Math.abs(Math.round(pl.exit.pnl)).toLocaleString('en-US')+(pl.exit.pnlPct!=null?' ('+(pl.exit.pnlPct>=0?'+':'')+Number(pl.exit.pnlPct).toFixed(1)+'%)':'')+' after commissions',pl.exit.pnl>=0?C.up:C.dn])}
     else{L2.push([(pl.filled?'Option in at ':'Option: pay up to ')+fm(op),C.ink]);L2.push(['Fail-safe '+fm(op*.5)+' (-50%)',C.dn]);
-      L2.push([pl.trail||('Up 20% ('+fm(op*1.2)+'): trailing stop starts'),C.up]);if(pl.thirty)L2.push(['Sell by '+shortDate(pl.thirty)+' (30-day rule)',C.mute])}
+      L2.push([pl.trail||('Up '+(pl.story==='CB'?'200%':'50%')+' ('+fm(op*(pl.story==='CB'?3:1.5))+'): 50% trail starts'),C.up]);if(pl.thirty)L2.push(['Sell by '+shortDate(pl.thirty)+' (30-day rule)',C.mute])}
     let y=p.y+28;for(const [t,c] of L2){tag(t,L+4,y,c);y+=17}}
 }
 function planHtml(x,title){
   const pl=planOf(x);if(!pl)return '';const fm=v=>money(v,2);const rows=[];
   rows.push(['Entry',pl.filled?'Filled '+fmtDate(pl.entryDate)+' at '+fm(pl.opt)+' a contract'+(pl.ref?', with the stock at '+fm(pl.ref):'')+'.':(pl.entryText||'Buy after the first hour once the stock and its index move your way.')+(pl.ref?' Green zone on the chart: '+fm(pl.ref)+' to '+fm(pl.chase)+'.':'')]);
   rows.push(['Stop',(pl.exitText||'')+(pl.opt?' Fail-safe: sell if the option falls to '+fm(pl.opt*.5)+'.':'')]);
-  rows.push(['Profit',pl.trail?pl.trail+'.':'Once the option is up 20%'+(pl.opt?' ('+fm(pl.opt*1.2)+')':'')+', a trailing stop follows it ('+(pl.up?'25%':'20%')+' under the peak, tighter as it runs). After +25% it never turns into a loss.']);
+  rows.push(['Profit',pl.trail?pl.trail+'.':'Once the option is up '+(pl.story==='CB'?'200%':'50%')+(pl.opt?' ('+fm(pl.opt*(pl.story==='CB'?3:1.5))+')':'')+', a trailing stop follows it 50% under the peak. A Trouble Tom against the trade tightens it to 10%.']);
   if(pl.thirty)rows.push(['Time','Sell by '+fmtDate(pl.thirty)+' (30-day rule).']);
   return '<h2>'+esc(title)+'</h2><div class="plan2">'+rows.map(([k,v])=>'<div><span>'+esc(k)+'</span><b style="font-weight:500">'+esc(v)+'</b></div>').join('')+'</div>';
 }
@@ -710,7 +710,7 @@ function account(){
   const start=Number(S.config?.startBalance)||START;let realized=0,openCost=0,unreal=0,pendCost=0;
   for(const o of S.orders)if(o.status==='working'&&o.side==='buy')pendCost+=Number(o.reserved)||0;
   for(const t of S.trades){if(t.status==='closed')realized+=Number(t.pnl)||0;else if(t.status==='open'){openCost+=t.cost||0;const m=t.mark??t.entryPrice;unreal+=(m-t.entryPrice)*t.contracts*100-(Number(t.entryFees)||0)-t.contracts*FEE()}else if(t.status==='pending')pendCost+=t.plannedCost||0}
-  const equity=start+realized+unreal,sizePct=equity<25000?.25:.10,committed=openCost+pendCost;
+  const equity=start+realized+unreal,sizePct=equity<25000?.15:.10,committed=openCost+pendCost;
   const td=etToday();let unsettled=0;for(const t of S.trades)if(t.status==='closed'&&t.exitDate===td)unsettled+=(Number(t.exitPrice)||0)*(Number(t.contracts)||0)*100-(Number(t.exitFees)||0);
   const cash=start+realized-openCost,settled=cash-unsettled-pendCost;
   return {start,realized,unreal,equity,cash,settled,unsettled,openCost,committed,sizePct,target:equity*sizePct,cap:equity*.5,room:Math.max(0,Math.min(equity*.5-committed,settled)),dayTrades:dayTrades(),pdt:equity<25000};
