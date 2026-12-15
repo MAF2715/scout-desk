@@ -743,6 +743,7 @@ async function boot(){
   db.doc('charts/_summary').onSnapshot(once(s=>{S.market=s.exists?s.data():null;S.charts={}}),fail);
   db.doc('status/run').onSnapshot(once(s=>S.status=s.exists?s.data():null),fail);
   db.doc('insights/current').onSnapshot(once(s=>S.insights=s.exists?s.data():null),fail);
+  db.doc('practice/log').onSnapshot(s=>{S.practice=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
   db.collection('scouts').orderBy('date','desc').limit(10).onSnapshot(once(q=>S.scouts=q.docs.map(d=>({id:d.id,...d.data()}))),fail);
   db.collection('trades').onSnapshot(once(q=>{S.trades=q.docs.map(d=>({id:d.id,...d.data()}));if(S.live)setTimeout(ensureSnaps,1500)}),fail);
   db.collection('orders').onSnapshot(q=>{S.orders=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));if(S.loaded)render()},()=>{});
@@ -1115,6 +1116,7 @@ function vJournal(el){
   +(()=>{const n=S.proposals.filter(x=>x.status==='pending').length;return n?'<div class="note warn" style="margin-bottom:12px"><b>'+n+' plan update'+(n>1?'s need':' needs')+' your OK.</b> See Plan updates below.</div>':''})()
   +'<div class="kpis"><div class="kpi"><span>Win rate</span><b>'+(st.n?wr.toFixed(0)+'%':'-')+'</b><span>'+st.w+' of '+st.n+'</span></div><div class="kpi"><span>Realized P/L</span><b class="'+cls(st.pnl)+'">'+esc(money(st.pnl))+'</b></div><div class="kpi"><span>Closed trades</span><b>'+st.n+'</b></div><div class="kpi"><span>Days between entries</span><b>'+(()=>{const d=[...new Set(S.trades.filter(t=>t.status==='open'||t.status==='closed').map(t=>t.entryDate).filter(Boolean))].sort();return d.length>1?Math.round((new Date(d[d.length-1])-new Date(d[0]))/864e5/(d.length-1)):'-'})()+'</b><span>average</span></div></div>'
   +readinessHtml(st)
+  +practiceHtml()
   +plansHtml()
   +foldersHtml()
   +(st.lossStreak>=3?'<div class="note warn"><b>Three losses in a row.</b> The course says step back and review before the next trade.</div>':'')
@@ -1128,6 +1130,22 @@ function vJournal(el){
   draw();new ResizeObserver(draw).observe(box);
 }
 
+function practiceHtml(){
+  const P=S.practice,recs=P?.records||[],st=P?.stats||{},pc=x=>x==null?'-':(x>=0?'+':'')+(x*100).toFixed(0)+'%';
+  const head='<h2>Practice log</h2><p class="small" style="margin:-4px 0 8px">Every setup that fit the approved call rules, paper-tracked hour by hour on real option prices whether or not Scout Desk had a slot for it. Puts are tracked here only, for testing. Returns are per trade after 2% slippage each way.</p>';
+  if(!recs.length)return head+'<div class="note">Starts with the next nightly scan: each setup that fits the rules is logged that night and replayed from its next session on.</div>';
+  const c=st.calls||{},row=(l,x)=>'<tr><td>'+esc(l)+'</td><td class="n">'+(x?.n||0)+'</td><td class="n">'+(x?.n?Math.round(x.winRate*100)+'%':'-')+'</td><td class="n">'+pc(x?.avgRet)+'</td></tr>';
+  const side=Object.values(st.sideTests||{});
+  const live=r=>r.live==='picked'?'Scout Desk picked it':'Not picked: '+r.live;
+  const res=r=>{const b=r.results?.base;return r.status==='closed'&&b?'<b class="'+(b.ret>0?'up':'dn')+'">'+pc(b.ret)+'</b>':r.status==='open'?'<span class="mu">Open '+pc(b?.ret)+'</span>':'<span class="mu">'+esc(r.status||'waiting')+'</span>'};
+  return head+'<div class="kpis"><div class="kpi"><span>Calls closed</span><b>'+(c.n||0)+'</b><span>'+(st.open||0)+' open</span></div><div class="kpi"><span>Win rate</span><b>'+(c.n?Math.round(c.winRate*100)+'%':'-')+'</b><span>'+(c.wins||0)+' of '+(c.n||0)+'</span></div><div class="kpi"><span>Avg trade</span><b class="'+((c.avgRet||0)>=0?'up':'dn')+'">'+pc(c.avgRet)+'</b><span>win '+pc(c.avgWin)+' · loss '+pc(c.avgLoss)+'</span></div></div>'
+   +'<div class="scroll"><table><thead><tr><th>Calls</th><th class="n">Closed</th><th class="n">Win %</th><th class="n">Avg</th></tr></thead><tbody>'
+   +row('Trend Continuation',st.byStory?.TC)+row('Channel Breakout',st.byStory?.CB)+row('Trend Reversal',st.byStory?.TR)+row('Picked by Scout Desk',st.picked)+row('Not picked (no slot, same group)',st.notPicked)+row('Puts (testing)',st.puts)+'</tbody></table></div>'
+   +(side.length?'<h2>Side tests</h2><p class="small" style="margin:-4px 0 8px">Ideas that helped only in the backtest\'s tuning years, tracked on the same trades. Not in the rules.</p><div class="scroll"><table><thead><tr><th>Test</th><th class="n">Trades</th><th class="n">Rules avg</th><th class="n">Test avg</th><th class="n">Winners hurt</th></tr></thead><tbody>'
+     +side.map(x=>'<tr><td>'+esc(x.name)+'</td><td class="n">'+x.n+'</td><td class="n">'+pc(x.baseAvg)+'</td><td class="n">'+pc(x.testAvg)+'</td><td class="n">'+x.winnersHurt+'</td></tr>').join('')+'</tbody></table></div>':'')
+   +'<details class="study" style="margin-top:10px"><summary>Latest '+Math.min(12,recs.length)+' of '+recs.length+' practice setups</summary>'
+   +recs.slice(0,12).map(r=>'<div class="row tap" data-chart="'+esc(r.ticker)+'"><div><div class="t">'+esc(r.ticker)+' <span class="tag '+(r.direction==='put'?'put':'call')+'">'+(r.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+esc(r.story)+'</span> <span class="mu" style="font-weight:500">· '+esc(r.signalDate||'')+'</span></div><div class="m">'+esc(live(r))+(r.results?.base?.why&&r.status==='closed'?' · '+esc(r.results.base.why):'')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="v">'+res(r)+'</div></div>').join('')+'</details>';
+}
 function readinessHtml(st){
   const last=st.closed.slice(-10);const w10=last.filter(t=>t.pnl>0).length;const deb=last.filter(t=>t.entryDebrief&&t.exitDebrief).length;
   const rows=[[st.n>=12,'Paper trades closed',Math.min(st.n,12)+' of 12',Math.min(1,st.n/12)],[last.length>=10&&w10>=7,'Wins in your last 10',w10+' of '+last.length+(last.length<10?' so far':'')+' · goal 7 of 10',last.length?Math.min(1,w10/7):0],[last.length>=10&&deb===last.length,'Entry and exit debriefs written',deb+' of '+last.length,last.length?deb/last.length:0]];
