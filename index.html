@@ -1167,11 +1167,15 @@ function practiceHtml(){
 /* Ready for real money, per trade type (2026-12-16): each style, direction and Rule of 10 grade earns its own go-live from
    the paper book, which takes every setup that fits the rules. The nightly scan works it out (practice/log.readiness). */
 const RDY_NEED={minTrades:10,minAvg:0,minPF:1.5};
+// Closed paper trades each type needs (set 2026-12-16 from each type's backtest record). Same table as READY_TRADES in scan.py.
+const RDY_TRADES={'TC call':{'10':2,'9':4,'8':10},'CB call':{'8':2,'9':10,'10':10},'TR call':{'9':6,'10':10,'8':10},'TC put':{'9':2,'7-':4,'8':6,'10':10},'TR put':{'7-':6,'8':10,'9':10,'10':10}};
+const RDY_GUARD=['TC call 8','CB call 9','TR put 8'];
+const rdyNeed=g=>g.need||RDY_NEED.minTrades;
 function readyData(){
   const rd=S.practice?.readiness;if(rd?.books?.length)return rd;
-  const row=(g,track)=>({grade:g,label:g==='7-'?'Grade 7 or lower':'Grade '+g,n:0,open:0,logged:0,wins:0,winRate:null,avgRet:null,profitFactor:null,checks:{},left:RDY_NEED.minTrades,tracking:track,status:track?'tracking':'none'});
+  const row=(g,track,st,d)=>({need:(RDY_TRADES[st+' '+d]||{})[g]||RDY_NEED.minTrades,guard:RDY_GUARD.includes(st+' '+d+' '+g),grade:g,label:g==='7-'?'Grade 7 or lower':'Grade '+g,n:0,open:0,logged:0,wins:0,winRate:null,avgRet:null,profitFactor:null,checks:{},left:(RDY_TRADES[st+' '+d]||{})[g]||RDY_NEED.minTrades,tracking:track,status:track?'tracking':'none'});
   const books=[['TC','call'],['CB','call'],['TR','call'],['TC','put'],['TR','put'],['CB','put']].map(([st,d])=>({story:st,direction:d,tracking:st==='CB'&&d==='put',all:{n:0,open:0,logged:0,status:'none'},
-    grades:(d==='put'?['7-','8','9','10']:['8','9','10']).map(g=>row(g,(st==='CB'&&d==='put')||(st==='TR'&&d==='call'&&g==='8')))}));
+    grades:(d==='put'?['7-','8','9','10']:['8','9','10']).map(g=>row(g,(st==='CB'&&d==='put')||(st==='TR'&&d==='call'&&g==='8'),st,d))}));
   return {need:RDY_NEED,books,ready:[],needsWork:[],counts:{},empty:true};
 }
 function readinessHtml(st,compact){
@@ -1185,17 +1189,17 @@ function readinessHtml(st,compact){
     if(!g.n)return g.open?g.open+' open on paper, none closed yet.':'Waiting for the first paper trade.';
     const stats=Math.round(g.winRate*100)+'% wins · '+pc(g.avgRet)+' a trade'+(g.profitFactor!=null?' · gains '+g.profitFactor+'x losses':' · no losing trade yet')+(g.open?' · '+g.open+' open':'');
     if(g.status==='ready')return stats;
-    const miss=[];if(g.left)miss.push(g.left+' more closed trade'+(g.left>1?'s':''));if(g.checks&&!g.checks.profit)miss.push('it has to make money on average');else if(g.checks&&!g.checks.edge)miss.push('gains have to reach '+need.minPF+'x the losses');
+    const miss=[];if(g.left)miss.push(g.left+' more closed trade'+(g.left>1?'s':''));if(g.checks&&!g.checks.profit)miss.push('it has to make money on average');else if(g.checks&&!g.checks.edge)miss.push('gains have to reach '+need.minPF+'x the losses');if(g.checks&&g.checks.guard===false&&g.n>=2)miss.push('its best trade cannot carry it: without that trade the rest must still average above zero');
     return stats+'<br>Still needed: '+miss.join(', ')+'.'};
   const rowHtml=g=>'<div class="rg"><div class="top"><b>'+esc(g.label)+'</b><span>'+chip(g)+'</span></div>'
-    +'<span class="meter'+(g.status==='ready'?' ok':g.status==='needs_work'?' warn':'')+'" style="display:block"><i style="width:'+(g.n?Math.max(4,Math.min(1,g.n/need.minTrades)*100).toFixed(0):0)+'%"></i></span>'
-    +'<div class="top"><span class="m">'+why(g)+'</span><span class="num" style="white-space:nowrap;align-self:flex-start">'+Math.min(g.n,need.minTrades)+' of '+need.minTrades+'</span></div></div>';
+    +'<span class="meter'+(g.status==='ready'?' ok':g.status==='needs_work'?' warn':'')+'" style="display:block"><i style="width:'+(g.n?Math.max(4,Math.min(1,g.n/rdyNeed(g))*100).toFixed(0):0)+'%"></i></span>'
+    +'<div class="top"><span class="m">'+why(g)+'</span><span class="num" style="white-space:nowrap;align-self:flex-start">'+Math.min(g.n,rdyNeed(g))+' of '+rdyNeed(g)+'</span></div></div>';
   const head='<h2>Ready for real money</h2><div class="ck"><div class="ckh"><span><b>'+(ready.length?ready.length+' trade type'+(ready.length>1?'s':'')+' ready for real money':'No trade type is ready yet')+'</b></span><span class="'+(ready.length?'ok':'meh')+'">'+ready.length+' of '+live.length+'</span></div>'
    +'<div><span class="'+(ready.length?'ok':'meh')+'">'+(ready.length?'✓':'○')+'</span><span>Ready now</span><b>'+(ready.length?ready.map(x=>esc(x.name)).join(' · '):'None yet. Keep every real dollar out until a type fills its bar.')+'</b></div>'
-   +'<div><span class="meh">○</span><span>Building</span><b>'+(build.length?build.map(x=>esc(x.name)+' ('+x.g.n+' of '+need.minTrades+')').join(' · '):closest?'':'Nothing has closed on paper yet.')+'</b></div>'
+   +'<div><span class="meh">○</span><span>Building</span><b>'+(build.length?build.map(x=>esc(x.name)+' ('+x.g.n+' of '+rdyNeed(x.g)+')').join(' · '):closest?'':'Nothing has closed on paper yet.')+'</b></div>'
    +'<div><span class="meh">'+(work.length?'!':'○')+'</span><span>Needs more work</span><b>'+(work.length?work.map(x=>esc(x.name)+' ('+pc(x.g.avgRet)+' a trade)').join(' · '):'Nothing flagged.')+'</b></div></div>';
   if(compact)return head;
-  return head+'<p class="small">While you paper trade, Scout Desk takes every setup that fits a rule book, with or without a slot, and follows it hour by hour on real option prices. A trade type is ready after '+need.minTrades+' closed paper trades under its current rules that make money on average, with gains at least '+need.minPF+' times the losses. A rule change restarts that book\'s count. Going live is still your own step, and real money would only go on the types marked Ready.'+(rd.empty?' The bars start filling with the next nightly scan.':'')+'</p>'
+  return head+'<p class="small">While you paper trade, Scout Desk takes every setup that fits a rule book, with or without a slot, and follows it hour by hour on real option prices. Each trade type has its own number of closed paper trades to reach, from 2 to 10: the types with the strongest backtest record need the fewest. A type is ready once it gets there under its current rules, makes money on average after costs, and has gains at least '+need.minPF+' times the losses. Three weaker types must also stay above zero with their best trade removed. A rule change restarts that book\'s count. Going live is still your own step, and real money would only go on the types marked Ready.'+(rd.empty?' The bars start filling with the next nightly scan.':'')+'</p>'
    +rd.books.map(b=>'<div class="rdy"><div class="rh"><b>'+esc(bname(b))+'</b><span class="small mu">'+(b.all?.n?b.all.n+' closed, '+pc(b.all.avgRet)+' a trade, all grades':(b.all?.open?b.all.open+' open':'No closed trades'))+'</span></div>'+b.grades.map(rowHtml).join('')+'</div>').join('');
 }
 function weekStats(wk){const [a,b]=weekRange(wk);const inW=x=>x&&x>=a&&x<=b;const opened=S.trades.filter(t=>inW(t.entryDate)&&!String(t.id).includes('-p'));const closed=S.trades.filter(t=>t.status==='closed'&&inW(t.exitDate));
@@ -1590,7 +1594,7 @@ function calendarHtml(){
    +'<p class="small" style="margin-top:12px">Shows the next 45 days. Market holidays and each open trade\'s 30-day exit date are added on their own. Past events drop off.</p>';
 }
 const PLAN_F=[['purpose','Why this business'],['strategy','Strategy'],['capital','Capital and sizing'],['broker','Broker'],['schedule','When I work on it'],['money','How it fits our finances']];
-const NONNEG=['Paper trade until you win 7 out of 10.','Trade with the broad-market trend.','The same dollar amount in every trade.','Set an exit before or right after every entry.','Open interest of at least 100, and a spread under 10%.','Close every option at least 30 days before it expires.','Never more than 50% of the account in trades at once.','Only take trades that grade 8, 9 or 10.'];
+const NONNEG=['Paper trade each trade type until its Ready for real money bar passes.','Trade with the broad-market trend.','The same dollar amount in every trade.','Set an exit before or right after every entry.','Open interest of at least 100, and a spread under 10%.','Close every option at least 30 days before it expires.','Never more than 50% of the account in trades at once.','Only take trades that grade 8, 9 or 10.'];
 function planTabHtml(){
   const p=S.plan||{},edit=S.open==='plan';
   return plansHtml('pending')+(edit?'<form id="planf">'+PLAN_F.map(([k,l])=>'<label class="fld">'+l+'</label><textarea name="'+k+'" class="big">'+esc(p[k]||'')+'</textarea>').join('')+'<div class="inl"><button class="pri" type="submit">Save plan</button><button type="button" class="ghost" data-cancel>Cancel</button></div></form>'
