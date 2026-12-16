@@ -762,6 +762,7 @@ async function boot(){
   db.collection('reviews').onSnapshot(q=>{S.reviews={};q.docs.forEach(d=>S.reviews[d.id]=d.data());if(S.loaded)render()},()=>{});
   db.collection('proposals').onSnapshot(q=>{S.proposals=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));if(S.loaded&&!S.detail)render()},()=>{});
   db.doc('status/broker').onSnapshot(s=>{S.broker=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
+  db.doc('status/health').onSnapshot(s=>{S.health=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
   db.doc('status/pbic').onSnapshot(s=>{S.pbic=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
   db.collection('routine').onSnapshot(q=>{S.routine={};q.docs.forEach(d=>S.routine[d.id]=d.data());if(S.loaded)render()},()=>{});
   db.collection('decisions').onSnapshot(once(q=>{S.decisions={};q.docs.forEach(d=>S.decisions[d.id]=d.data())}),fail);
@@ -813,7 +814,7 @@ function _render(){
   ({today:vToday,planner:vPlanner,scout:vScout,markets:vMarkets,trades:vTrades,log:vLog})[v](el);
   if(DESK.includes(v))el.insertAdjacentHTML('afterbegin',deskSeg(v));
 }
-const statusBar=()=>S.status&&S.status.ok===false?'<div class="note warn" style="margin-bottom:12px"><b>Last run needs attention.</b> '+esc(S.status.message)+' ('+esc(fmtTime(S.status.at))+')</div>':'';
+const statusBar=()=>(S.status&&S.status.ok===false?'<div class="note warn" style="margin-bottom:12px"><b>Last run needs attention.</b> '+esc(S.status.message)+' ('+esc(fmtTime(S.status.at))+')</div>':'')+(S.health&&S.health.ok===false?'<div class="note warn" style="margin-bottom:12px"><b>Health check found a problem.</b> '+esc((S.health.problems||[]).join('. '))+' ('+esc(fmtTime(S.health.at))+')</div>':'');
 const top=()=>$('main').scrollTo(0,0);
 function openDetail(d){S.detail=d;S.open=null;try{history.pushState({sd:1,detail:d},'')}catch(e){}render();top()}
 /* Back: one screen at a time, the same for the Back button, Safari's swipe and the edge swipe */
