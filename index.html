@@ -734,9 +734,11 @@ const tickUp=x=>{const t=x<3?.05:.10;return Math.round(Math.ceil(x/t-1e-6)*t*100
 /* Fill cushion (Micah, 2026-12-16): a buy's max price is the night's ask plus this much, so a morning move does not kill the order. Was 5%; both first orders died at it. The backtest had no cap, so 25% sits closest to it. */
 const FILL_CUSHION=0.25;const maxFor=ask=>tickUp((Number(ask)||0)*(1+FILL_CUSHION));
 /* Contracts at the max price. If not even one fits there but one fits at the night's ask, allow one: the order desk rejects it if the live price breaks the size. */
-function sizeAtMax(ask){const s=sizeFor(maxFor(ask));if(s.contracts)return s;const b=sizeFor(Number(ask)||0);return b.contracts?{...b,contracts:1}:s}
-function sizeFor(ask){const a=account();const per=ask*100+FEE();if(!(per>0))return {contracts:0,cost:0,why:'No price'};const n=Math.floor(Math.min(a.target,a.room)/per);
-  if(n<1)return {contracts:0,cost:0,why:a.room<per?'Would push open trades past 50% of the account':'One contract costs more than your '+Math.round(a.sizePct*100)+'% position size'};return {contracts:n,cost:n*per,why:''}}
+function sizeAtMax(ask,fr=1){const s=sizeFor(maxFor(ask),fr);if(s.contracts)return s;const b=sizeFor(Number(ask)||0,fr);return b.contracts?{...b,contracts:1}:s}
+/* Half-size start (Micah, 2026-12-16): with real money the scan marks a pick sizeFrac 0.5 until its trade type has 10 closed trades. FR reads it off a pick, ticket or order. */
+const FR=x=>{const f=Number(x?.sizeFrac);return f>0&&f<1?f:1};
+function sizeFor(ask,fr=1){const a=account();const per=ask*100+FEE();if(!(per>0))return {contracts:0,cost:0,why:'No price'};const n=Math.floor(Math.min(a.target*fr,a.room)/per);
+  if(n<1)return {contracts:0,cost:0,why:a.room<per?'Would push open trades past 50% of the account':'One contract costs more than your '+Math.round(a.sizePct*fr*1000)/10+'% position size'+(fr<1?' (half size until this type has 10 closed trades)':'')};return {contracts:n,cost:n*per,why:''}}
 
 /* ---------- data ---------- */
 const CACHE_KEY='scoutdesk-gh-cache-v1';const CACHED=['tasks','goals','events','plan','config','watch','market','status','broker','pbic','insights','scouts','trades','orders','reviews','decisions'];
@@ -837,7 +839,7 @@ function miniFor(p,id){
 const lvls=(p,noExit)=>{const out=[];const c=p.chart||{};if(c.resistance)out.push({v:c.resistance,label:'Resistance'});if(c.support)out.push({v:c.support,label:'Support'});if(p.exitRule?.level&&!noExit)out.push({v:p.exitRule.level,label:'Exit level',c:'var(--dn)'});return out.map(x=>({...x,c:x.c==='var(--dn)'?tok('--dn'):x.c}))};
 function pickCard(p,sc,n){
   const key=sc.date+'_'+p.ticker,dec=S.decisions[key],tr=S.trades.find(t=>t.id===key),o=p.option||{};
-  const sz=o.ask?sizeAtMax(o.ask):{contracts:0};
+  const sz=o.ask?sizeAtMax(o.ask,FR(p)):{contracts:0};
   let act='';
   const ord=S.orders.find(x=>x.scoutKey===key&&x.side==='buy');
   if(dec){const st=ord?({working:'Order working. '+(ord.note||'Checked hourly in market hours.'),filled:'Filled at '+money(ord.fillPrice,2)+'. Open in Positions.',expired:'Order expired. '+(ord.note||''),rejected:'Order rejected. '+(ord.note||''),cancelled:'Order cancelled.'})[ord.status]:dec.decision==='take'?'Taken.':'Passed'+(dec.reason?': '+dec.reason:'.');
@@ -1038,9 +1040,9 @@ function buyBlock(key){
 function ticketFromPick(key){
   const sc=S.scouts[0];if(!sc||!key.startsWith(sc.date+'_')){toast('Only picks on the latest scout list can be bought.');return null}
   {const why=buyBlock(key);if(why){toast(why);return null}}
-  const p=sc.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return null;const o=p.option||{};const maxPx=maxFor(o.ask);const mx=sizeAtMax(o.ask).contracts;if(!mx){toast(sizeFor(maxPx).why);return null}
+  const p=sc.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return null;const o=p.option||{};const maxPx=maxFor(o.ask);const mx=sizeAtMax(o.ask,FR(p)).contracts;if(!mx){toast(sizeFor(maxPx,FR(p)).why);return null}
   const draft='';
-  return {side:'buy',debrief:draft,ticker:p.ticker,direction:p.direction,story:p.story,score:p.score,optionSymbol:o.symbol,label:o.label,expiry:o.expiry,strike:o.strike,thirtyDayExit:o.thirtyDayExit,ask:o.ask,bid:o.bid,contracts:mx,max:mx,type:'limit',limit:maxPx,confirmMove:true,exitPlan:p.exit||'',exitRule:p.exitRule||null,scoutKey:key,onPlan:true,step:'edit'};
+  return {side:'buy',debrief:draft,ticker:p.ticker,direction:p.direction,story:p.story,score:p.score,optionSymbol:o.symbol,label:o.label,expiry:o.expiry,strike:o.strike,thirtyDayExit:o.thirtyDayExit,ask:o.ask,bid:o.bid,contracts:mx,max:mx,sizeFrac:FR(p),type:'limit',limit:maxPx,confirmMove:true,exitPlan:p.exit||'',exitRule:p.exitRule||null,scoutKey:key,onPlan:true,step:'edit'};
 }
 function ticketFromChart(t,dir){
   const d=S.charts[t];const story=S.story||storyOf(t,d);const r=d?storyChecks(story,d):null;const full=!!(r&&r.steps.every(x=>x.ok)&&r.dir===dir);
@@ -1057,11 +1059,11 @@ function vTicket(el){
   const k=S.ticket;if(!k){S.detail=null;return render()}
   const a=account();const buy=k.side==='buy';
   const px=buy?Number(k.limit):(k.type==='limit'?Number(k.limit):k.bid);
-  const n=Number(k.contracts)||0;const fees=n*FEE();const est=px&&n?px*n*100+(buy?fees:-fees):(buy&&!n?Math.min(a.target,a.room):0);
+  const n=Number(k.contracts)||0;const fees=n*FEE();const est=px&&n?px*n*100+(buy?fees:-fees):(buy&&!n?Math.min(a.target*FR(k),a.room):0);
   const netPL=!buy&&px&&n?(px-k.entryPrice)*n*100-fees-(Number(k.entryFees)||0)*n/(k.max||n):0;
   const after=a.committed+(buy?est:0);
   const checks=buy?[
-    [est<=a.target*1.02,'Position size',money(est)+' of your '+money(a.target)+' ('+Math.round(a.sizePct*100)+'%)'],
+    [est<=a.target*FR(k)*1.02,'Position size',money(est)+' of your '+money(a.target*FR(k))+' ('+Math.round(a.sizePct*FR(k)*1000)/10+'%'+(FR(k)<1?', half size until this type has 10 closed trades':'')+')'],
     [after<=a.cap+1,'Open trades after this',money(after)+' of '+money(a.cap)+' max (50%)'],
     [est<=a.settled+1,'Settled cash',money(a.settled)+' settled'+(a.unsettled>0?' ('+money(a.unsettled)+' from today\'s sales settles next session)':'')],
     [!!k.scoutKey,'Trading plan','Scout pick, score '+k.score],
@@ -1076,7 +1078,7 @@ function vTicket(el){
   if(k.step==='confirm'){
     el.innerHTML='<div class="back"><button class="ghost" data-ticket-edit>← Edit</button></div><h1>'+(buy?'Approve order':'Confirm order')+'</h1><p class="sub">'+(buy?'Your tap is the approval. The order desk sends it to Alpaca\'s paper exchange as a limit order, exactly as it would with real money, once the entry rule confirms. No real money moves.':'Sent to Alpaca\'s paper exchange at the next hourly check. No real money moves.')+'</p>'
     +'<div class="ck"><div class="ckh"><span><b>'+esc(title)+'</b></span><span>'+esc(k.direction==='put'?'Put':'Call')+'</span></div>'
-    +[['Contract',k.label||'Course pick: chosen at fill by the 30-day rule, ITM/ATM, open interest 100+, spread 8% or less'],['Quantity',n?n+' contract'+(n>1?'s':''):'Auto: as many as fit '+money(Math.min(a.target,a.room))],['Order',buy?'Limit at the ask, never above '+money(k.limit,2)+' a contract':(k.type==='limit'?'Limit '+money(k.limit,2):'Market, at the bid')],['Estimated '+(buy?'cost':'proceeds'),est?money(est)+(n?(buy?' incl. ':' after ')+money(fees,2)+' commission':''):'Set at fill'],...(buy?[['Exit plan',k.exitPlan||'']]:[])].map(([l,v])=>'<div><span></span><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>'
+    +[['Contract',k.label||'Course pick: chosen at fill by the 30-day rule, ITM/ATM, open interest 100+, spread 8% or less'],['Quantity',n?n+' contract'+(n>1?'s':''):'Auto: as many as fit '+money(Math.min(a.target*FR(k),a.room))],['Order',buy?'Limit at the ask, never above '+money(k.limit,2)+' a contract':(k.type==='limit'?'Limit '+money(k.limit,2):'Market, at the bid')],['Estimated '+(buy?'cost':'proceeds'),est?money(est)+(n?(buy?' incl. ':' after ')+money(fees,2)+' commission':''):'Set at fill'],...(buy?[['Exit plan',k.exitPlan||'']]:[])].map(([l,v])=>'<div><span></span><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>'
     +(buy?'<h2>Entry plan on the chart</h2><div class="chart snap" id="tkchart"></div><p class="small">This picture is saved to your journal when you approve.</p>':'')
     +'<h2>Rule check</h2><div class="ck">'+checks.map(([ok,l,v])=>'<div><span class="'+(ok?'ok':'no')+'">'+(ok?'✓':'!')+'</span><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>'
     +(checks.every(c=>c[0])?'<div class="act" style="padding:14px 0"><button class="'+(buy?'buy':'sell')+'" data-ticket-place>'+(buy?'Approve order':'Place sell order')+'</button></div>':'<div class="note warn" style="margin-top:12px"><b>This order breaks the plan, so it can\'t be placed.</b> '+esc(checks.filter(c=>!c[0]).map(c=>c[1]+': '+c[2]).join(' '))+'</div>')
@@ -1095,7 +1097,7 @@ function vTicket(el){
   +(buy?'<p class="small" style="margin-top:12px">Course entry rule applies: fills after the first hour, only with '+esc(k.ticker)+' and its index moving your way.</p>':'')
   +'<div class="act" style="padding:14px 0"><button class="pri" type="submit">Review order</button></div></form>';
 }
-function readTicket(){const k=S.ticket;if(!k)return;const n=$('#tkn');if(n){let v=parseInt(n.value,10);if(isNaN(v))v=k.max;v=Math.max(1,Math.min(k.max,v));k.contracts=v}const l=$('#tkl');if(l){k.limit=Number(l.value)||k.limit;if(k.side==='buy'){const mx=sizeFor(k.limit).contracts;k.max=Math.max(1,mx);k.contracts=Math.min(k.contracts,k.max)}}const dd=$('#tkd');if(dd)k.debrief=dd.value.slice(0,2000)}
+function readTicket(){const k=S.ticket;if(!k)return;const n=$('#tkn');if(n){let v=parseInt(n.value,10);if(isNaN(v))v=k.max;v=Math.max(1,Math.min(k.max,v));k.contracts=v}const l=$('#tkl');if(l){k.limit=Number(l.value)||k.limit;if(k.side==='buy'){const mx=sizeFor(k.limit,FR(k)).contracts;k.max=Math.max(1,mx);k.contracts=Math.min(k.contracts,k.max)}}const dd=$('#tkd');if(dd)k.debrief=dd.value.slice(0,2000)}
 async function placeTicket(){
   const k=S.ticket;const a=account();const buy=k.side==='buy';
   if((buy||k.type==='limit')&&!(Number(k.limit)>0)){toast(buy?'Enter your max price':'Enter a limit price');return}
@@ -1109,11 +1111,11 @@ async function placeTicket(){
 
   {const rg=S.scouts[0]?.regime;if(buy&&rg?.choppy&&S.trades.filter(t=>t.status==='open').length+S.orders.filter(o=>o.status==='working'&&o.side==='buy').length>=rg.maxOpen){toast('Choppy market: the plan allows '+rg.maxOpen+' open trade'+(rg.maxOpen>1?'s':'')+' right now.');return}}
   const px=buy?Number(k.limit):0;
-  const reserved=buy?(k.contracts&&px?k.contracts*(px*100+FEE()):Math.min(a.target,a.room)):0;
+  const reserved=buy?(k.contracts&&px?k.contracts*(px*100+FEE()):Math.min(a.target*FR(k),a.room)):0;
   if(buy&&reserved>a.settled+1){toast('Not enough settled cash. Today\'s sale proceeds settle next session.');return}
   const now=new Date().toISOString();
   const doc={side:k.side,ticker:k.ticker,direction:k.direction,story:k.story||null,score:k.score??null,optionSymbol:k.optionSymbol||null,label:k.label||null,expiry:k.expiry||null,strike:k.strike??null,thirtyDayExit:k.thirtyDayExit||null,
-    contracts:k.contracts||0,budget:buy?Math.min(a.target,a.room):null,type:buy?'limit':k.type,limit:(buy||k.type==='limit')?Number(k.limit):null,maxPrice:buy?Number(k.limit):null,approvedAt:buy?now:null,approval:buy?(S.config?.approvalMode||'night'):null,broker:S.config?.broker?.mode||'paper',confirmMove:buy?!!k.confirmMove:false,waitFirstHour:buy?!!k.confirmMove:false,
+    contracts:k.contracts||0,budget:buy?Math.min(a.target*FR(k),a.room):null,sizeFrac:buy&&FR(k)<1?FR(k):null,type:buy?'limit':k.type,limit:(buy||k.type==='limit')?Number(k.limit):null,maxPrice:buy?Number(k.limit):null,approvedAt:buy?now:null,approval:buy?(S.config?.approvalMode||'night'):null,broker:S.config?.broker?.mode||'paper',confirmMove:buy?!!k.confirmMove:false,waitFirstHour:buy?!!k.confirmMove:false,
     tradeId:k.tradeId||k.scoutKey||null,scoutKey:k.scoutKey||null,exitPlan:k.exitPlan||'',exitRule:k.exitRule||null,onPlan:!!k.onPlan,reserved,tif:buy&&k.confirmMove?'gtc':'day',maxSessions:2,
     account:'paper',status:'working',note:buy?'Approved. Waiting for the entry rule.':'',createdAt:now,...(buy?{entryDebrief:k.debrief||''}:{exitWhy:k.debrief||''})};
   S.placing=true;try{await S.db.collection('orders').add(doc)}finally{S.placing=false}
@@ -1322,7 +1324,7 @@ async function writeWatch(add,rem,by){
 }
 async function takeOld(key){
   const sc=S.scouts.find(s=>key.startsWith(s.date+'_'));const p=sc?.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return;
-  const o=p.option;const sz=sizeFor(o.ask);if(!sz.contracts){toast(sz.why);return}
+  const o=p.option;const sz=sizeFor(o.ask,FR(p));if(!sz.contracts){toast(sz.why);return}
   await S.db.doc('trades/'+key).set({ticker:p.ticker,story:p.story,direction:p.direction,score:p.score,optionSymbol:o.symbol,label:o.label||o.symbol,expiry:o.expiry,strike:o.strike,contracts:sz.contracts,plannedAsk:o.ask,plannedCost:sz.cost,exitPlan:p.exit||'',exitRule:p.exitRule||null,thirtyDayExit:o.thirtyDayExit||null,status:'pending',scoutDate:sc.date,takenAt:new Date().toISOString(),sessionsWaited:0});
   await S.db.doc('decisions/'+key).set({decision:'take',ticker:p.ticker,story:p.story,score:p.score,at:new Date().toISOString(),scoutDate:sc.date});
   toast('Order working. Checked after the first hour.');
@@ -1748,7 +1750,7 @@ document.addEventListener('click',async e=>{
     else if(d.confirmExit){const t=S.trades.find(x=>x.id===d.confirmExit);await S.db.doc('trades/'+d.confirmExit).update({exitDebrief:{...t.exitDebrief,confirmed:true,confirmedAt:new Date().toISOString()}});toast('Exit debrief confirmed')}
     else if(d.addNote){S.drafts['addnote_'+d.addNote]=true;render()}
     else if(d.planOk||d.planNo||d.planOff){const id=d.planOk||d.planNo||d.planOff;await S.db.doc('proposals/'+id).update({status:d.planOk?'approved':d.planNo?'declined':'retired',decidedAt:new Date().toISOString()});toast(d.planOk?'Approved. The nightly scan uses it from tonight.':d.planNo?'Declined':'Retired')}
-    else if(d.raiseOrder){const o=S.orders.find(x=>x.id===d.raiseOrder);if(o){const mx=tickUp(o.askNow);const per=mx*100+FEE();const a=account();const n=Math.min(Number(o.contracts)||1,Math.floor((Math.min(a.target,a.room)+(Number(o.reserved)||0))/per));
+    else if(d.raiseOrder){const o=S.orders.find(x=>x.id===d.raiseOrder);if(o){const mx=tickUp(o.askNow);const per=mx*100+FEE();const a=account();const n=Math.min(Number(o.contracts)||1,Math.floor((Math.min(a.target*FR(o),a.room)+(Number(o.reserved)||0))/per));
       if(n<1){toast('At '+money(mx,2)+' even one contract breaks your plan size.');return}
       await S.db.doc('orders/'+o.id).update({limit:mx,maxPrice:mx,contracts:n,reserved:n*per,approvedAt:new Date().toISOString(),askNow:null,note:'New max '+money(mx,2)+' approved.'});toast('New max approved: '+money(mx,2)+(n<o.contracts?', '+n+' contracts to stay in your size':''))}}
     else if(d.cancelOrder){await S.db.doc('orders/'+d.cancelOrder).update({status:'cancelled',note:'Cancelled in app'});toast('Order cancelled')}
