@@ -95,6 +95,18 @@ input,textarea{font:16px -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-s
 .meter{height:6px;border-radius:3px;background:var(--fill);overflow:hidden;margin:6px 0 2px}
 .meter i{display:block;height:100%;background:var(--acc);border-radius:3px}
 .meter.over i{background:var(--dnF)}
+.meter.ok i{background:var(--upF)}.meter.warn i{background:var(--amb)}
+.rdy{background:var(--card);border-radius:16px;padding:4px 16px 6px;margin-bottom:12px}
+.rdy .rh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;padding:12px 0 4px}
+.rdy .rh b{font-size:17px;font-weight:600}
+.rdy .rg{padding:10px 0;border-top:.5px solid var(--line)}
+.rdy .rg .top{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:15px}
+.rdy .rg .top b{font-weight:600}
+.rdy .rg .num{font-size:13.5px;color:var(--mute);font-weight:600}
+.rdy .rg .m{font-size:13px;color:var(--mute);margin-top:2px;min-width:0;flex:1 1 0}
+.rdy .rg .num{flex:none}
+.tag.ok{color:var(--up);background:color-mix(in srgb,var(--upF) 15%,transparent)}
+.tag.mu{color:var(--mute);background:var(--fill)}
 .small{font-size:13px;color:var(--mute);line-height:1.45}
 .scroll{overflow-x:auto;background:var(--card);border-radius:14px;padding:0 14px}
 table{border-collapse:collapse;width:100%;font-size:15px}
@@ -862,6 +874,8 @@ function vScout(el){
   +(sc.regime?.choppy?'<div class="note warn" style="margin-bottom:10px"><b>Choppy market.</b> '+esc(sc.regime.why)+'. The plan allows '+esc(sc.regime.maxOpen)+' open trade'+(sc.regime.maxOpen>1?'s':'')+' until it trends again.</div>':'')
   +'<div class="bias">'+['SPX','DJIA','COMP','NYA'].map(k=>{const x=b[k]||{};return '<div class="chip"><b class="'+(x.bias==='Bullish'?'up':x.bias==='Bearish'?'dn':'')+'">'+esc(x.bias||'-')+'</b>'+esc(x.label||k)+'</div>'}).join('')+'</div>'
   +(picks.length?picks.map((p,i)=>pickCard(p,sc,i)).join(''):'<div class="empty"><b>Sitting out is a position</b>Nothing passed every rule tonight.</div>')
+  +(sc.practice?.length?'<h2>Taken on paper tonight</h2><p class="small" style="margin:-4px 0 8px">Every setup that fit a rule book, with or without a slot in the account. Each one counts toward that trade type\'s Ready for real money bar in the Log.</p>'
+    +sc.practice.map(r=>'<div class="row tap" data-chart="'+esc(r.ticker)+'"><div><div class="t">'+esc(r.ticker)+' <span class="tag '+(r.direction==='put'?'put':'call')+'">'+(r.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+esc(r.story)+'</span>'+(r.grade!=null?' <span class="tag">Grade '+esc(String(r.grade))+'</span>':'')+'</div><div class="m">'+esc(r.tracking?'Tracked only':r.taken?'Also on the Scout list for the account':'Paper only: '+(r.live||'no slot'))+'</div></div><div class="v mu">Paper</div></div>').join(''):'')
   +(sc.closestMisses?.length||sc.watchOnly?.length||sc.nearMisses?.length?'<details class="study" style="margin-top:14px"><summary>For study: '+[sc.closestMisses?.length?sc.closestMisses.length+' near miss'+(sc.closestMisses.length>1?'es':''):'',sc.watchOnly?.length?sc.watchOnly.length+' watch-only':''].filter(Boolean).join(', ')+'</summary>':'')
   +(sc.closestMisses?.length?'<h2>Closest misses</h2><p class="small" style="margin:-4px 0 8px">The '+(sc.closestMisses.length>1?sc.closestMisses.length+' setups':'setup')+' that came closest tonight without qualifying, and each rule that stopped '+(sc.closestMisses.length>1?'them':'it')+'. For study only: these can\'t be bought or sent to the order desk.</p>'+sc.closestMisses.slice(0,3).map(missCard).join(''):'')
   +(sc.watchOnly?.length?'<h2>Watch only</h2><p class="small" style="margin:-4px 0 8px">From Ryan\'s Inner Circle calls: Trend Continuation B (tracked until you confirm his settings) and double tops and bottoms (chart flags only). Never traded.'+(sc.watchStats?.done?' Past signals: '+esc(sc.watchStats.worked)+' of '+esc(sc.watchStats.done)+' worked within 10 sessions.':'')+'</p>'
@@ -1132,7 +1146,7 @@ function vJournal(el){
 
 function practiceHtml(){
   const P=S.practice,recs=P?.records||[],st=P?.stats||{},pc=x=>x==null?'-':(x>=0?'+':'')+(x*100).toFixed(0)+'%';
-  const head='<h2>Practice log</h2><p class="small" style="margin:-4px 0 8px">Every setup that fit a rule book (calls and puts), paper-tracked hour by hour on real option prices whether or not Scout Desk had a slot for it. Each one shows its book, its Rule of 10 grade and whether Scout Desk took it. Channel Breakout puts and grade 8 Trend Reversal calls are tracked only. Returns are per trade after 2% slippage each way.</p>';
+  const head='<h2>Paper trades (every setup)</h2><p class="small" style="margin:-4px 0 8px">The paper book: while you paper trade, every setup that fits a rule book (calls and puts) is taken on paper and followed hour by hour on real option prices, whether or not the $10,000 account had a slot for it. Each one shows its book, its Rule of 10 grade and whether Scout Desk took it. Channel Breakout puts and grade 8 Trend Reversal calls are tracked only. Returns are per trade after 2% slippage each way.</p>';
   if(!recs.length)return head+'<div class="note">Starts with the next nightly scan: each setup that fits the rules is logged that night and replayed from its next session on.</div>';
   const c=st.calls||{},row=(l,x)=>'<tr><td>'+esc(l)+'</td><td class="n">'+(x?.n||0)+'</td><td class="n">'+(x?.n?Math.round(x.winRate*100)+'%':'-')+'</td><td class="n">'+pc(x?.avgRet)+'</td></tr>';
   const side=Object.values(st.sideTests||{}).filter(x=>x.baseAvg!=null);
@@ -1150,13 +1164,39 @@ function practiceHtml(){
    +'<details class="study" style="margin-top:10px"><summary>Latest '+Math.min(12,recs.length)+' of '+recs.length+' practice setups</summary>'
    +recs.slice(0,12).map(r=>'<div class="row tap" data-chart="'+esc(r.ticker)+'"><div><div class="t">'+esc(r.ticker)+' <span class="tag '+(r.direction==='put'?'put':'call')+'">'+(r.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+esc(r.story)+'</span>'+(r.grade!=null?' <span class="tag">Grade '+esc(String(r.grade))+'</span>':'')+' <span class="mu" style="font-weight:500">· '+esc(r.signalDate||'')+'</span></div><div class="m">'+(r.book?esc(r.book)+' · ':'')+esc(live(r))+(r.results?.base?.why&&r.status==='closed'?' · '+esc(r.results.base.why):'')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="v">'+res(r)+'</div></div>').join('')+'</details>';
 }
-function readinessHtml(st){
-  const last=st.closed.slice(-10);const w10=last.filter(t=>t.pnl>0).length;const deb=last.filter(t=>t.entryDebrief&&t.exitDebrief).length;
-  const rows=[[st.n>=12,'Paper trades closed',Math.min(st.n,12)+' of 12',Math.min(1,st.n/12)],[last.length>=10&&w10>=7,'Wins in your last 10',w10+' of '+last.length+(last.length<10?' so far':'')+' · goal 7 of 10',last.length?Math.min(1,w10/7):0],[last.length>=10&&deb===last.length,'Entry and exit debriefs written',deb+' of '+last.length,last.length?deb/last.length:0]];
-  const ready=rows.every(r=>r[0]);
-  return '<h2>Go-live checklist</h2><div class="ck"><div class="ckh"><span><b>'+(ready?'You meet the course\'s bar':'Keep paper trading')+'</b></span><span class="'+(ready?'ok':'meh')+'">'+rows.filter(r=>r[0]).length+' of 3</span></div>'
-   +rows.map(([ok,l,v,f])=>'<div><span class="'+(ok?'ok':'meh')+'">'+(ok?'✓':'○')+'</span><span>'+esc(l)+'<span class="meter" style="display:block;margin:6px 0 0"><i style="width:'+Math.max(2,f*100).toFixed(0)+'%"></i></span></span><b>'+esc(v)+'</b></div>').join('')+'</div>'
-   +'<p class="small">'+(ready?'When you go live, start with a few hundred dollars and 1 or 2 contracts, and treat it as tuition. Going live is its own step that you approve: a live Alpaca account with options approval, live keys, and the same approve-at-night routine.':'The course says paper trade until you win about 7 of 10 across all four steps: spot, enter, manage, exit. If the market changes character (bull to bear), paper trade that market first too.')+'</p>';
+/* Ready for real money, per trade type (2026-12-16): each style, direction and Rule of 10 grade earns its own go-live from
+   the paper book, which takes every setup that fits the rules. The nightly scan works it out (practice/log.readiness). */
+const RDY_NEED={minTrades:10,minAvg:0,minPF:1.5};
+function readyData(){
+  const rd=S.practice?.readiness;if(rd?.books?.length)return rd;
+  const row=(g,track)=>({grade:g,label:g==='7-'?'Grade 7 or lower':'Grade '+g,n:0,open:0,logged:0,wins:0,winRate:null,avgRet:null,profitFactor:null,checks:{},left:RDY_NEED.minTrades,tracking:track,status:track?'tracking':'none'});
+  const books=[['TC','call'],['CB','call'],['TR','call'],['TC','put'],['TR','put'],['CB','put']].map(([st,d])=>({story:st,direction:d,tracking:st==='CB'&&d==='put',all:{n:0,open:0,logged:0,status:'none'},
+    grades:(d==='put'?['7-','8','9','10']:['8','9','10']).map(g=>row(g,(st==='CB'&&d==='put')||(st==='TR'&&d==='call'&&g==='8')))}));
+  return {need:RDY_NEED,books,ready:[],needsWork:[],counts:{},empty:true};
+}
+function readinessHtml(st,compact){
+  const rd=readyData(),need=rd.need||RDY_NEED,pc=x=>x==null?'-':(x>=0?'+':'')+(x*100).toFixed(0)+'%';
+  const bname=b=>(STORY[b.story]||b.story)+' '+(b.direction==='put'?'puts':'calls');
+  const flat=rd.books.flatMap(b=>b.grades.map(g=>({b,g,name:bname(b)+', '+g.label.toLowerCase()})));
+  const live=flat.filter(x=>!x.g.tracking),ready=live.filter(x=>x.g.status==='ready'),work=live.filter(x=>x.g.status==='needs_work'),build=live.filter(x=>x.g.status==='building');
+  const closest=live.filter(x=>x.g.status==='building').sort((a,b)=>b.g.n-a.g.n)[0];
+  const chip=g=>g.status==='ready'?'<span class="tag ok">Ready</span>':g.status==='needs_work'?'<span class="tag warn">Needs work</span>':g.status==='building'?'<span class="tag">Building</span>':g.status==='tracking'?'<span class="tag mu">Tracked only</span>':'<span class="tag mu">No trades yet</span>';
+  const why=g=>{if(g.tracking)return (g.why||'Tracked on paper, never traded.')+(g.n?' So far: '+g.n+' closed, '+pc(g.avgRet)+' a trade.':'');
+    if(!g.n)return g.open?g.open+' open on paper, none closed yet.':'Waiting for the first paper trade.';
+    const stats=Math.round(g.winRate*100)+'% wins · '+pc(g.avgRet)+' a trade'+(g.profitFactor!=null?' · gains '+g.profitFactor+'x losses':' · no losing trade yet')+(g.open?' · '+g.open+' open':'');
+    if(g.status==='ready')return stats;
+    const miss=[];if(g.left)miss.push(g.left+' more closed trade'+(g.left>1?'s':''));if(g.checks&&!g.checks.profit)miss.push('it has to make money on average');else if(g.checks&&!g.checks.edge)miss.push('gains have to reach '+need.minPF+'x the losses');
+    return stats+'<br>Still needed: '+miss.join(', ')+'.'};
+  const rowHtml=g=>'<div class="rg"><div class="top"><b>'+esc(g.label)+'</b><span>'+chip(g)+'</span></div>'
+    +'<span class="meter'+(g.status==='ready'?' ok':g.status==='needs_work'?' warn':'')+'" style="display:block"><i style="width:'+(g.n?Math.max(4,Math.min(1,g.n/need.minTrades)*100).toFixed(0):0)+'%"></i></span>'
+    +'<div class="top"><span class="m">'+why(g)+'</span><span class="num" style="white-space:nowrap;align-self:flex-start">'+Math.min(g.n,need.minTrades)+' of '+need.minTrades+'</span></div></div>';
+  const head='<h2>Ready for real money</h2><div class="ck"><div class="ckh"><span><b>'+(ready.length?ready.length+' trade type'+(ready.length>1?'s':'')+' ready for real money':'No trade type is ready yet')+'</b></span><span class="'+(ready.length?'ok':'meh')+'">'+ready.length+' of '+live.length+'</span></div>'
+   +'<div><span class="'+(ready.length?'ok':'meh')+'">'+(ready.length?'✓':'○')+'</span><span>Ready now</span><b>'+(ready.length?ready.map(x=>esc(x.name)).join(' · '):'None yet. Keep every real dollar out until a type fills its bar.')+'</b></div>'
+   +'<div><span class="meh">○</span><span>Building</span><b>'+(build.length?build.map(x=>esc(x.name)+' ('+x.g.n+' of '+need.minTrades+')').join(' · '):closest?'':'Nothing has closed on paper yet.')+'</b></div>'
+   +'<div><span class="meh">'+(work.length?'!':'○')+'</span><span>Needs more work</span><b>'+(work.length?work.map(x=>esc(x.name)+' ('+pc(x.g.avgRet)+' a trade)').join(' · '):'Nothing flagged.')+'</b></div></div>';
+  if(compact)return head;
+  return head+'<p class="small">While you paper trade, Scout Desk takes every setup that fits a rule book, with or without a slot, and follows it hour by hour on real option prices. A trade type is ready after '+need.minTrades+' closed paper trades under its current rules that make money on average, with gains at least '+need.minPF+' times the losses. A rule change restarts that book\'s count. Going live is still your own step, and real money would only go on the types marked Ready.'+(rd.empty?' The bars start filling with the next nightly scan.':'')+'</p>'
+   +rd.books.map(b=>'<div class="rdy"><div class="rh"><b>'+esc(bname(b))+'</b><span class="small mu">'+(b.all?.n?b.all.n+' closed, '+pc(b.all.avgRet)+' a trade, all grades':(b.all?.open?b.all.open+' open':'No closed trades'))+'</span></div>'+b.grades.map(rowHtml).join('')+'</div>').join('');
 }
 function weekStats(wk){const [a,b]=weekRange(wk);const inW=x=>x&&x>=a&&x<=b;const opened=S.trades.filter(t=>inW(t.entryDate)&&!String(t.id).includes('-p'));const closed=S.trades.filter(t=>t.status==='closed'&&inW(t.exitDate));
   return {a,b,opened,closed,w:closed.filter(t=>t.pnl>0).length,pnl:closed.reduce((s,t)=>s+(t.pnl||0),0),plan:closed.filter(t=>t.exitDebrief?.tags?.includes('Followed my plan')).length,passes:Object.entries(S.decisions).filter(([k,d])=>d.decision==='pass'&&inW(k.slice(0,10))).length}}
@@ -1534,7 +1574,7 @@ function goalsHtml(){
        +'<div class="inl"><button class="pri sm" type="submit">Save</button><button type="button" class="ghost sm" data-gdel="'+esc(g.id)+'">'+(S.arm==='g_'+g.id?'Tap again to delete':'Delete')+'</button><button type="button" class="ghost sm" data-cancel>Close</button></div></form>':'')+'</div>'};
   return (gs.length?gs.map(card).join(''):'<div class="empty"><b>No goals yet</b>Add 1 to 3, like "Win 7 of my last 10".</div>')
    +'<form id="gaddf" class="inl" style="margin-top:12px"><input name="title" placeholder="Add a goal" data-draft="g_new" value="'+draftVal('g_new')+'"><input name="target" inputmode="decimal" placeholder="Target" style="flex:0 1 110px"><button class="pri" type="submit">Add</button></form>'
-   +readinessHtml(stats()).replace(/<p class="small">[\s\S]*<\/p>$/,'');
+   +readinessHtml(stats(),true);
 }
 function todoHtml(){
   const today=ctToday(),ts=openTasks();const g=[['Overdue',ts.filter(t=>t.due&&t.due<today)],['Today',ts.filter(t=>t.due===today)],['Coming up',ts.filter(t=>t.due&&t.due>today)],['No date',ts.filter(t=>!t.due)]].filter(x=>x[1].length);
@@ -1568,6 +1608,7 @@ function vLog(el){
   el.innerHTML='<h1>Log</h1>'
    +(!st.n?'':'<div class="kpis"><div class="kpi"><span>Win rate</span><b>'+(st.n?Math.round(st.w/st.n*100)+'%':'-')+'</b><span>'+st.w+' of '+st.n+'</span></div><div class="kpi"><span>Realized P/L</span><b class="'+cls(st.pnl)+'">'+esc(money(st.pnl))+'</b></div></div>')
    +(st.n?'<h2>Folders</h2>':'')
+   +f('ready','◉','Ready for real money',(()=>{const rd=readyData(),g=rd.books.flatMap(b=>b.grades).filter(x=>!x.tracking),r=g.filter(x=>x.status==='ready').length,n=(S.practice?.records||[]).length;return r+' of '+g.length+' trade types ready · '+n+' paper trade'+(n===1?'':'s')+' logged'})())
    +f('trades','▤','Trades',st.n+' closed'+(S.trades.some(t=>t.status==='open')?' · open ones are in Desk':''))
    +f('scouts','◎','Scout lists',S.scouts.length?'Every nightly list and what you decided':'None yet')
    +f('reviews','✓','Reviews',(()=>{const n=['week','month','quarter','year'].flatMap(k=>reviewKeys(k)).filter(k=>reviewState(k)==='ready').length;return n?n+' ready to confirm':'Weekly, monthly, quarterly, yearly'})())
@@ -1585,7 +1626,7 @@ function folderRows(items,dateOf,path,label){
 }
 const inMonth=(d,m)=>ym(d)===m;
 function vLogf(el,path){
-  const [kind]=path,name={trades:'Trades',scouts:'Scout lists',reviews:'Reviews',perf:'Performance',plans:'Rule changes',tasks:'Done to-dos',chat:'Chats'}[kind]||'Log';
+  const [kind]=path,name={trades:'Trades',scouts:'Scout lists',reviews:'Reviews',ready:'Ready for real money',perf:'Performance',plans:'Rule changes',tasks:'Done to-dos',chat:'Chats'}[kind]||'Log';
   const title=path.length===1?name:path.length===2&&/^\d{4}$/.test(path[1])?name+' · '+path[1]:path.length>=3||/^\d{4}-\d\d$/.test(path[1])?name+' · '+monthLabel(path[2]||path[1]):name;
   let body='';
   if(kind==='trades'){const cl=S.trades.filter(t=>t.status==='closed');
@@ -1595,6 +1636,7 @@ function vLogf(el,path){
     else if(path.length<3)body=folderRows(S.allScouts,s=>s.date,path,'Lists');
     else if(path.length===3)body=S.allScouts.filter(s=>inMonth(s.date,path[2])).map(s=>{const ps=s.picks||[];return '<div class="row tap" data-logf="'+esc([...path,s.id].join('/'))+'"><div><div class="t">For '+esc(fmtDate(s.forSession||s.date))+'</div><div class="m">'+(ps.length?esc(ps.map(p=>p.ticker).join(', ')):'No good trades')+'</div></div><div class="v mu">›</div></div>'}).join('');
     else{const s=S.allScouts.find(x=>x.id===path[3]);body=s?'<p class="sub">'+esc(s.summary||'')+'</p>'+((s.picks||[]).map(p=>{const d=S.decisions[s.date+'_'+p.ticker];return '<div class="row tap" data-chart="'+esc(p.ticker)+'"><div><div class="t">'+esc(p.ticker)+' '+esc(p.direction)+'</div><div class="m">'+esc(STORY[p.story]||'')+' · score '+esc(p.score)+(d?.reason?' · '+esc(d.reason):'')+'</div></div><div class="v">'+esc(({take:'Taken',pass:'Passed'})[d?.decision]||'Not decided')+'</div></div>'}).join('')||'<div class="empty"><b>No setups that night</b>Sitting out is a position.</div>')+(s.closestMisses?.length?'<h2>Closest misses</h2>'+s.closestMisses.map(m=>'<div class="row"><div><div class="t">'+esc(m.ticker)+'</div><div class="m">'+esc(m.lesson||'')+'</div></div></div>').join(''):''):'<div class="empty"><b>Not found</b></div>'}}
+  else if(kind==='ready')body=readinessHtml(stats()).replace('<h2>Ready for real money</h2>','')+practiceHtml();
   else if(kind==='reviews')body=foldersHtml().replace('<h2>Reviews</h2>','');
   else if(kind==='perf'){const st=stats();body=st.n?'<h2>Equity curve</h2><div class="curve" id="curve"></div><h2>By setup</h2><div class="scroll"><table><thead><tr><th>Setup</th><th class="n">Trades</th><th class="n">Win %</th><th class="n">Avg ROI</th><th class="n">P/L</th></tr></thead><tbody>'+Object.entries(st.by).map(([k,b])=>'<tr><td>'+esc(STORY[k]||k)+'</td><td class="n">'+b.n+'</td><td class="n">'+(b.w/b.n*100).toFixed(0)+'%</td><td class="n">'+esc(pct(b.roi/b.n))+'</td><td class="n '+cls(b.pnl)+'">'+esc(money(b.pnl))+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No closed trades yet</b>The equity curve and results by setup start with your first closed trade.</div>';
     body+='<h2>What I\'m learning from your trades</h2><div class="note">'+esc(S.insights?.text||'After a few closed trades I\'ll note which setups, scores and indicator readings are working for you.')+'</div>'+(S.insights?.updatedAt?'<p class="small">Updated '+esc(fmtTime(S.insights.updatedAt))+'</p>':'')}
