@@ -542,7 +542,7 @@ function planOf(x){
   const ref=filled?(er.intraday??er.close??null):(pick?.price??null);
   const rule=x.exitRule||pick?.exitRule||{};const story=x.story||pick?.story;
   const stop=story!=='TC'&&rule.level?Number(rule.level):null;
-  const opt=filled?Number(x.entryPrice):(Number(x.maxPrice||x.limit)||(pick?.option?.ask?tickUp(pick.option.ask*1.05):null));
+  const opt=filled?Number(x.entryPrice):(Number(x.maxPrice||x.limit)||(pick?.option?.ask?maxFor(pick.option.ask):null));
   return {up,story,ref:ref!=null?Number(ref):null,chase:!filled&&ref?ref*(1+dir*.03):null,stop,tc:story==='TC',opt,filled,entryDate:filled?x.entryDate:null,
     thirty:x.thirtyDayExit||pick?.option?.thirtyDayExit||null,trail:filled&&x.status==='open'?x.stopNote||null:null,
     entryText:pick?.entry||'',exitText:x.exit||x.exitPlan||pick?.exit||''};
@@ -731,6 +731,10 @@ function account(){
 function dayTrades(){const days=[];let d=etToday();for(let i=0;i<10&&days.length<5;i++){if(isMarketDay(d))days.push(d);d=addDays(d,-1)}
   return S.trades.filter(t=>t.status==='closed'&&t.exitDate===t.entryDate&&days.includes(t.exitDate)).length}
 const tickUp=x=>{const t=x<3?.05:.10;return Math.round(Math.ceil(x/t-1e-6)*t*100)/100};
+/* Fill cushion (Micah, 2026-12-16): a buy's max price is the night's ask plus this much, so a morning move does not kill the order. Was 5%; both first orders died at it. The backtest had no cap, so 25% sits closest to it. */
+const FILL_CUSHION=0.25;const maxFor=ask=>tickUp((Number(ask)||0)*(1+FILL_CUSHION));
+/* Contracts at the max price. If not even one fits there but one fits at the night's ask, allow one: the order desk rejects it if the live price breaks the size. */
+function sizeAtMax(ask){const s=sizeFor(maxFor(ask));if(s.contracts)return s;const b=sizeFor(Number(ask)||0);return b.contracts?{...b,contracts:1}:s}
 function sizeFor(ask){const a=account();const per=ask*100+FEE();if(!(per>0))return {contracts:0,cost:0,why:'No price'};const n=Math.floor(Math.min(a.target,a.room)/per);
   if(n<1)return {contracts:0,cost:0,why:a.room<per?'Would push open trades past 50% of the account':'One contract costs more than your '+Math.round(a.sizePct*100)+'% position size'};return {contracts:n,cost:n*per,why:''}}
 
@@ -833,7 +837,7 @@ function miniFor(p,id){
 const lvls=(p,noExit)=>{const out=[];const c=p.chart||{};if(c.resistance)out.push({v:c.resistance,label:'Resistance'});if(c.support)out.push({v:c.support,label:'Support'});if(p.exitRule?.level&&!noExit)out.push({v:p.exitRule.level,label:'Exit level',c:'var(--dn)'});return out.map(x=>({...x,c:x.c==='var(--dn)'?tok('--dn'):x.c}))};
 function pickCard(p,sc,n){
   const key=sc.date+'_'+p.ticker,dec=S.decisions[key],tr=S.trades.find(t=>t.id===key),o=p.option||{};
-  const sz=o.ask?sizeFor(tickUp(o.ask*1.05)):{contracts:0};
+  const sz=o.ask?sizeAtMax(o.ask):{contracts:0};
   let act='';
   const ord=S.orders.find(x=>x.scoutKey===key&&x.side==='buy');
   if(dec){const st=ord?({working:'Order working. '+(ord.note||'Checked hourly in market hours.'),filled:'Filled at '+money(ord.fillPrice,2)+'. Open in Positions.',expired:'Order expired. '+(ord.note||''),rejected:'Order rejected. '+(ord.note||''),cancelled:'Order cancelled.'})[ord.status]:dec.decision==='take'?'Taken.':'Passed'+(dec.reason?': '+dec.reason:'.');
@@ -1034,7 +1038,7 @@ function buyBlock(key){
 function ticketFromPick(key){
   const sc=S.scouts[0];if(!sc||!key.startsWith(sc.date+'_')){toast('Only picks on the latest scout list can be bought.');return null}
   {const why=buyBlock(key);if(why){toast(why);return null}}
-  const p=sc.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return null;const o=p.option||{};const maxPx=tickUp((Number(o.ask)||0)*1.05);const mx=sizeFor(maxPx).contracts;if(!mx){toast(sizeFor(maxPx).why);return null}
+  const p=sc.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return null;const o=p.option||{};const maxPx=maxFor(o.ask);const mx=sizeAtMax(o.ask).contracts;if(!mx){toast(sizeFor(maxPx).why);return null}
   const draft='';
   return {side:'buy',debrief:draft,ticker:p.ticker,direction:p.direction,story:p.story,score:p.score,optionSymbol:o.symbol,label:o.label,expiry:o.expiry,strike:o.strike,thirtyDayExit:o.thirtyDayExit,ask:o.ask,bid:o.bid,contracts:mx,max:mx,type:'limit',limit:maxPx,confirmMove:true,exitPlan:p.exit||'',exitRule:p.exitRule||null,scoutKey:key,onPlan:true,step:'edit'};
 }
@@ -1084,7 +1088,7 @@ function vTicket(el){
 
   +(k.ask||k.bid?'<div class="kpis"><div class="kpi"><span>Bid</span><b>'+esc(money(k.bid,2))+'</b></div><div class="kpi"><span>Ask</span><b>'+esc(money(k.ask,2))+'</b></div></div><p class="small">Quote from the last scan; fills use the live quote.</p>':'')
   +'<form id="tkf"><h2>Contracts</h2><input id="tkn" inputmode="numeric" value="'+esc(n||k.max)+'"><p class="small">'+(buy?'Up to '+k.max+' fit your '+Math.round(a.sizePct*100)+'% position size and the 50% cap.':'Up to '+k.max+' open.')+'</p>'
-  +(buy?'<h2>Max price per contract</h2><input id="tkl" inputmode="decimal" value="'+esc(k.limit??'')+'" aria-label="Max price per contract"><p class="small">The order goes in as a limit at the live ask and never pays more than this. Set 5% above the last scan\'s ask; contracts are sized at this price.</p>'
+  +(buy?'<h2>Max price per contract</h2><input id="tkl" inputmode="decimal" value="'+esc(k.limit??'')+'" aria-label="Max price per contract"><p class="small">The order goes in as a limit at the live ask and never pays more than this. Set '+Math.round(FILL_CUSHION*100)+'% above the last scan\'s ask; contracts are sized at this price.</p>'
   :'<h2>Order type</h2><div class="seg"><button type="button" data-otype="market" class="'+(k.type==='market'?'on':'')+'">Market</button><button type="button" data-otype="limit" class="'+(k.type==='limit'?'on':'')+'">Limit</button></div>'
   +(k.type==='limit'?'<input id="tkl" inputmode="decimal" value="'+esc(k.limit??'')+'" aria-label="Limit price">':''))
   +(buy?'<h2>Your note <span class="mu" style="font-weight:500">(optional)</span></h2><p class="small">The entry debrief is written for you when it fills. Add anything only you know.</p><textarea id="tkd" rows="2" placeholder="Optional">'+esc(k.debrief||'')+'</textarea>':'<h2>Why are you closing? <span class="mu" style="font-weight:500">(optional)</span></h2><p class="small">Selling before a plan exit is a manual exit, and the debrief will say so. A few words help the review.</p><textarea id="tkd" rows="2" placeholder="For example: the reason for the trade is gone">'+esc(k.debrief||'')+'</textarea>')
@@ -1095,7 +1099,7 @@ function readTicket(){const k=S.ticket;if(!k)return;const n=$('#tkn');if(n){let 
 async function placeTicket(){
   const k=S.ticket;const a=account();const buy=k.side==='buy';
   if((buy||k.type==='limit')&&!(Number(k.limit)>0)){toast(buy?'Enter your max price':'Enter a limit price');return}
-  if(buy&&k.ask&&Number(k.limit)>k.ask*1.25){toast('Max price is over 25% above the last ask. Check it.');return}
+  if(buy&&k.ask&&Number(k.limit)>maxFor(k.ask)+0.001){toast('Max price is over '+Math.round(FILL_CUSHION*100)+'% above the last ask. Check it.');return}
   if(S.placing)return;
   if(!buy&&S.orders.some(o=>o.status==='working'&&o.side==='sell'&&o.tradeId===k.tradeId)){toast('A sell order for this position is already working.');return}
   if(!buy){const t=S.trades.find(x=>x.id===k.tradeId);if(t&&t.entryDate===etToday()&&a.pdt&&a.dayTrades>=3){toast('That would be a 4th day trade in 5 sessions (PDT rule). Sell tomorrow.');return}}
