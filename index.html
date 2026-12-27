@@ -762,7 +762,9 @@ function render(){
   const key=view()+'|'+JSON.stringify(S.detail||null)+'|'+(S.drill?.id||'');
   const keys=()=>{const n={};return [...document.querySelectorAll('#view details')].map(d=>{const k=dkey(d);n[k]=(n[k]||0)+1;return [d,k+'#'+n[k]]})};
   const openD=key===lastKey?new Set(keys().filter(([d])=>d.open).map(x=>x[1])):new Set();
+  const typing=document.activeElement?.dataset?.draft;
   lastKey=key;_render();
+  if(typing?.startsWith('cx_')){const i=$('[data-draft="'+typing+'"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
   if(openD.size)keys().forEach(([d,k])=>{if(openD.has(k))d.open=true});
 }
 function _render(){
@@ -808,7 +810,7 @@ function pickCard(p,sc,n){
   let act='';
   const ord=S.orders.find(x=>x.scoutKey===key&&x.side==='buy');
   if(dec){const st=ord?({working:'Order working. '+(ord.note||'Checked hourly in market hours.'),filled:'Filled at '+money(ord.fillPrice,2)+'. Open in Positions.',expired:'Order expired. '+(ord.note||''),rejected:'Order rejected. '+(ord.note||''),cancelled:'Order cancelled.'})[ord.status]:dec.decision==='take'?'Taken.':'Passed'+(dec.reason?': '+dec.reason:'.');
-    act='<div class="act"><span class="state">'+esc(st)+'</span>'+(dec.decision==='pass'||ord?.status==='working'?'<button class="ghost sm" data-undo="'+esc(key)+'">Undo</button>':ord&&/^(cancelled|expired|rejected)$/.test(ord.status)&&sc===S.scouts[0]?'<button class="ghost sm" data-undo="'+esc(key)+'">Decide again</button>':'')+'</div>'}
+    act='<div class="act"><span class="state">'+esc(st)+'</span>'+(ord?.status==='working'?(S.open==='cx_'+ord.id?'':'<button class="ghost sm" data-cancel-order="'+esc(ord.id)+'">Undo</button>'):dec.decision==='pass'?'<button class="ghost sm" data-undo="'+esc(key)+'">Undo</button>':ord&&/^(cancelled|expired|rejected)$/.test(ord.status)&&sc===S.scouts[0]?'<button class="ghost sm" data-undo="'+esc(key)+'">Decide again</button>':'')+'</div>'+(ord?.status==='working'&&S.open==='cx_'+ord.id?cancelBox(ord,key):'')}
   else if(S.open===key)act='<div class="act"><input id="passwhy" placeholder="Why pass? (helps me learn)"><button data-pass2="'+esc(key)+'">Pass</button><button class="ghost" data-cancel>Cancel</button></div>';
   else{const blk=sz.contracts&&sc===S.scouts[0]?buyBlock(key):'';act='<div class="act"><button class="buy" data-take="'+esc(key)+'"'+(sz.contracts&&!blk?'':' disabled')+'>Buy'+(sz.contracts?' '+sz.contracts+' × '+esc(money(o.ask,2)):'')+'</button><button data-pass="'+esc(key)+'">Pass</button><button class="ghost" data-chart="'+esc(p.ticker)+'">Chart</button></div>'+(sz.contracts&&!blk?'':'<div class="small" style="padding:0 0 12px">'+esc(blk||sz.why||'No option picked')+'</div>')}
   return '<article class="card '+(dec?.decision==='take'?'taken':dec?.decision==='pass'?'passed':'')+'"><div class="ch"><div><div class="tk">'+esc(p.ticker)+'</div><div class="px num">'+esc(money(p.price,2))+' · '+esc(p.name||'')+'</div></div><div class="score">'+esc(p.score??'-')+'<small>Rule of 10</small></div></div>'
@@ -990,11 +992,20 @@ function exitDebriefHtml(t){
 }
 
 /* ---------- orders ---------- */
+/* Cancel asks why first. The reason is optional, so a cancel is never blocked. */
+const cancelBox=(o,undoKey)=>'<form class="full" data-cancelf="'+esc(o.id)+'"'+(undoKey?' data-undokey="'+esc(undoKey)+'"':'')+'><div class="inl" style="margin:8px 0"><input style="flex:1 1 100%" data-draft="cx_'+esc(o.id)+'" value="'+esc(S.drafts['cx_'+o.id]||'')+'" placeholder="Why cancel?" aria-label="Why cancel?" maxlength="500" enterkeyhint="done"><button class="pri" type="submit">Cancel order</button><button type="button" class="ghost" data-cancel>Keep order</button></div></form>';
+const cancelFields=why=>{why=String(why||'').trim().slice(0,500);return {status:'cancelled',note:'Cancelled in app',...(why?{cancelReason:why}:{})}};
+async function cancelOrder(id,why,undoKey){
+  const o=S.orders.find(x=>x.id===id);
+  if(!o||o.status!=='working'){toast('That order is no longer working.');S.open=null;render();return}
+  if(undoKey)await undo(undoKey,why);else await S.db.doc('orders/'+id).update(cancelFields(why));
+  delete S.drafts['cx_'+id];S.open=null;toast('Order cancelled');render();
+}
 function ordersHtml(){
   const w=S.orders.filter(o=>o.status==='working');const done=S.orders.filter(o=>o.status!=='working').slice(0,6);
   const raise=o=>o.status==='working'&&o.side==='buy'&&o.askNow&&o.askNow>Number(o.maxPrice||o.limit)?'<div class="full" style="display:flex;gap:8px;align-items:center"><span class="small">Ask is now '+esc(money(o.askNow,2))+'.</span><button class="sm pri" data-raise-order="'+esc(o.id)+'">Approve new max '+esc(money(tickUp(o.askNow),2))+'</button></div>':'';
-  const line=o=>'<div class="row"><div><div class="t">'+(o.side==='buy'?'<span class="up">Buy</span> ':'<span class="dn">Sell</span> ')+esc(o.ticker)+' <span class="mu" style="font-weight:500">'+esc(o.label||(o.direction+' · course pick'))+'</span></div><div class="m">'+esc((o.contracts?o.contracts+' contracts':'Auto size')+' · '+(o.type==='limit'?(o.side==='buy'?'max ':'limit ')+money(o.limit,2):'market')+(o.side==='buy'?(o.approvedAt?' · approved':' · not approved'):'')+(o.note?' · '+o.note:''))+'</div></div>'
-    +'<div class="v">'+(o.status==='working'?'<button class="sm ghost" data-cancel-order="'+esc(o.id)+'">Cancel</button>':'<span class="'+(o.status==='filled'?'up':'mu')+'">'+esc(o.status==='filled'?'Filled '+money(o.fillPrice,2):o.status[0].toUpperCase()+o.status.slice(1))+'</span>')+'</div>'+raise(o)+'</div>';
+  const line=o=>'<div class="row"><div><div class="t">'+(o.side==='buy'?'<span class="up">Buy</span> ':'<span class="dn">Sell</span> ')+esc(o.ticker)+' <span class="mu" style="font-weight:500">'+esc(o.label||(o.direction+' · course pick'))+'</span></div><div class="m">'+esc((o.contracts?o.contracts+' contracts':'Auto size')+' · '+(o.type==='limit'?(o.side==='buy'?'max ':'limit ')+money(o.limit,2):'market')+(o.side==='buy'?(o.approvedAt?' · approved':' · not approved'):'')+(o.note?' · '+o.note:'')+(o.cancelReason?' · '+o.cancelReason:''))+'</div></div>'
+    +'<div class="v">'+(o.status==='working'?(S.open==='cx_'+o.id?'<span class="mu">Cancelling</span>':'<button class="sm ghost" data-cancel-order="'+esc(o.id)+'">Cancel</button>'):'<span class="'+(o.status==='filled'?'up':'mu')+'">'+esc(o.status==='filled'?'Filled '+money(o.fillPrice,2):o.status[0].toUpperCase()+o.status.slice(1))+'</span>')+'</div>'+raise(o)+(o.status==='working'&&S.open==='cx_'+o.id?cancelBox(o):'')+'</div>';
   return (w.length?'<h2>Working orders</h2>'+w.map(line).join(''):'')+(done.length?'<details><summary>Order history</summary>'+done.map(line).join('')+'</details>':'');
 }
 /* Why a new buy can't be placed right now (the same plan checks the ticket runs), or '' if it can */
@@ -1296,7 +1307,7 @@ async function takeOld(key){
 }
 async function pass(key,why){const d=key.slice(0,10),t=key.slice(11);const p=S.scouts.find(s=>s.date===d)?.picks.find(x=>x.ticker===t)||{};
   await S.db.doc('decisions/'+key).set({decision:'pass',ticker:t,story:p.story||null,score:p.score??null,reason:why||'',at:new Date().toISOString(),scoutDate:d})}
-async function undo(key){const o=S.orders.find(x=>x.scoutKey===key&&x.status==='working');if(o)await S.db.doc('orders/'+o.id).update({status:'cancelled',note:'Cancelled in app'});const tr=S.trades.find(t=>t.id===key);if(tr&&tr.status==='pending')await S.db.doc('trades/'+key).delete();await S.db.doc('decisions/'+key).delete()}
+async function undo(key,why){const o=S.orders.find(x=>x.scoutKey===key&&x.status==='working');if(o)await S.db.doc('orders/'+o.id).update(cancelFields(why));const tr=S.trades.find(t=>t.id===key);if(tr&&tr.status==='pending')await S.db.doc('trades/'+key).delete();await S.db.doc('decisions/'+key).delete()}
 async function closeTrade(id,px,why){
   const t=S.trades.find(x=>x.id===id);if(!t)return;px=Number(px);if(!(px>=0)){toast('Enter the exit price per share');return}
   const pnl=(px-t.entryPrice)*t.contracts*100,today=new Date().toISOString().slice(0,10);
@@ -1701,7 +1712,7 @@ document.addEventListener('click',async e=>{
     else if(d.raiseOrder){const o=S.orders.find(x=>x.id===d.raiseOrder);if(o){const mx=tickUp(o.askNow);const per=mx*100+FEE();const a=account();const n=Math.min(Number(o.contracts)||1,Math.floor((Math.min(a.target*FR(o),a.room)+(Number(o.reserved)||0))/per));
       if(n<1){toast('At '+money(mx,2)+' even one contract breaks your plan size.');return}
       await S.db.doc('orders/'+o.id).update({limit:mx,maxPrice:mx,contracts:n,reserved:n*per,approvedAt:new Date().toISOString(),askNow:null,note:'New max '+money(mx,2)+' approved.'});toast('New max approved: '+money(mx,2)+(n<o.contracts?', '+n+' contracts to stay in your size':''))}}
-    else if(d.cancelOrder){await S.db.doc('orders/'+d.cancelOrder).update({status:'cancelled',note:'Cancelled in app'});toast('Order cancelled')}
+    else if(d.cancelOrder){S.open='cx_'+d.cancelOrder;render();$('[data-draft="cx_'+d.cancelOrder+'"]')?.focus()}
     else if(d.pass){S.open=d.pass;render();$('#passwhy')?.focus()}
     else if(d.pass2){b.disabled=true;await pass(d.pass2,$('#passwhy')?.value);S.open=null}
     else if('cancel' in d){S.open=null;S.arm=null;render()}
@@ -1727,6 +1738,7 @@ document.addEventListener('submit',async e=>{
       await S.db.doc('reviews/'+wk).set({...(S.reviews[wk]||{}),week:wk,answers,savedAt:new Date().toISOString()});S.open=null;toast('Weekly debrief saved');render();return}
     if(f.id==='pdf'){const key=f.dataset.key;const answers={};for(const [k] of PERIOD_Q){answers[k]=(f.elements[k].value||'').slice(0,3000);delete S.drafts['pd_'+key+'_'+k]}
       await S.db.doc('reviews/'+key).set({...(S.reviews[key]||{}),period:key,answers,savedAt:new Date().toISOString()});S.open=null;toast('Review saved');render();return}
+    if(f.dataset.cancelf){if(!S.db){toast('Still connecting. Try again in a moment.');return}const bt=f.querySelector('[type=submit]');bt.disabled=true;try{await cancelOrder(f.dataset.cancelf,f.querySelector('input').value,f.dataset.undokey)}finally{if(bt.isConnected)bt.disabled=false}return}
     if(f.id==='addf'){const v=$('#addt').value;if(!v.trim()){toast('Type a ticker first');return}toast(await writeWatch([v],[],'You'))}
     else if(f.dataset.closef){await closeTrade(f.dataset.closef,$('#cpx').value,$('#cwhy').value);S.open=null;render()}}
   catch(err){toast('Could not save ('+(err?.code||'error')+')')}
