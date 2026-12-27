@@ -181,7 +181,7 @@ tr.tr:active td{background:var(--panel)}
 .nt{align-self:start;font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;color:var(--mute);background:color-mix(in srgb,var(--mute) 14%,transparent);white-space:nowrap}
 .card.miss .ck{padding:0;margin-top:10px}
 .card.miss .ck div{padding:9px 0;font-size:14px;align-items:start}
-.card.miss .ck div.ckl{display:block;font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-top:0}
+.ck div.ckl,.card.miss .ck div.ckl{display:block;font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 2px;border-top:0}
 .card.miss details summary{font-size:15px;padding:8px 0 4px}
 .card.miss .mw{font-size:13.5px;color:var(--mute);line-height:1.45;margin:6px 0}
 .card.miss .mw b{color:var(--ink);font-weight:600}
@@ -406,49 +406,15 @@ function indicators(d){
 }
 
 /* ---------- story: which Story the chart is telling, and its template checks ---------- */
-function channel(d,i){
-  for(const L of [60,45,30,20]){if(i-L<0)continue;const hs=d.h.slice(i-L,i),ls=d.l.slice(i-L,i);const hi=Math.max(...hs),lo=Math.min(...ls);
-    if((hi-lo)/lo*100>18)continue;const tt=hs.filter(x=>x>=hi*.985).length,bt=ls.filter(x=>x<=lo*1.015).length;if(tt>=2&&bt>=2)return {L,hi,lo}}
-  return null;
-}
 function storyOf(t,d){
   const pick=S.scouts[0]?.picks?.find(p=>p.ticker===t);if(pick)return pick.story;
   const tr=S.trades.find(x=>x.ticker===t&&x.status!=='closed');if(tr)return tr.story;
   const row=(S.market?.rows||[]).find(r=>r.t===t);
   if(row){if(/Trend Continuation|^Watch/.test(row.state))return 'TC';if(/Channel/.test(row.state))return 'CB';if(/Reversal/.test(row.state))return 'TR'}
   if(d){const I=indicators(d),i=d.c.length-1;const sl=I.s30[i-20]?(I.s30[i]/I.s30[i-20]-1)*100:0;const sl50=I.s30[i-50]?(I.s30[i]/I.s30[i-50]-1)*100:0;
-    if(channel(d,i))return 'CB';if(Math.abs(sl50)>=8&&Math.sign(sl)!==Math.sign(sl50))return 'TR';if(Math.abs(sl)>.5)return 'TC';return 'CB'}
+    if(d.channel)return 'CB';if(Math.abs(sl50)>=8&&Math.sign(sl)!==Math.sign(sl50))return 'TR';if(Math.abs(sl)>.5)return 'TC';return 'CB'}
   return row&&row.state==='Sideways'?'CB':'TC';
 }
-function storyChecks(story,d){
-  const I=indicators(d),i=d.c.length-1,c=d.c[i];const sl=I.s30[i-20]?(I.s30[i]/I.s30[i-20]-1)*100:0;const up=sl>=0;
-  const step=(ok,label,val)=>({ok,label,val});
-  if(story==='TC'){
-    let trig=null;for(let k=i;k>=i-5;k--){if(up?I.wr[k]<=-80:I.wr[k]>=-20){trig=k;break}}
-    const conf=trig!=null&&(up?c>I.s7[i]:c<I.s7[i]);
-    return {dir:up?'call':'put',steps:[
-      step(Math.abs(sl)>.5,'Trend: 30-day SMA '+(up?'rising':'falling'),pct(sl)+' over 20 days'),
-      step(trig!=null,'Trigger: Williams %R '+(up?'-80 or lower':'-20 or higher'),trig!=null?(I.wr[trig].toFixed(0)+(trig===i?' today':' '+(i-trig)+' bars ago')):'Now '+I.wr[i].toFixed(0)),
-      step(conf,'Confirm: close '+(up?'above':'below')+' 7-day within 5 bars',f2(c)+' vs '+f2(I.s7[i]))]};
-  }
-  if(story==='CB'){
-    const ch=channel(d,i);const vx=I.v50[i]?d.v[i]/I.v50[i]:0;const outUp=ch&&c>ch.hi,outDn=ch&&c<ch.lo;
-    return {dir:outDn?'put':'call',ch,steps:[
-      step(!!ch,'Channel: clear support and resistance',ch?f2(ch.lo)+' – '+f2(ch.hi)+' for '+ch.L+' days':'No clean channel'),
-      step(!!(outUp||outDn),'Breakout: close outside the channel',ch?(outUp?'Above '+f2(ch.hi):outDn?'Below '+f2(ch.lo):'Inside at '+f2(c)):'-'),
-      step(vx>=1.15,'Volume above the 50-day average',vx?vx.toFixed(2)+'× average':'-')]};
-  }
-  const sl50=I.s30[i-50]?(I.s30[i]/I.s30[i-50]-1)*100:0;const callSide=sl50<0;
-  const w=I.m.slice(i-70,i);const mh=Math.max(...w),ml=Math.min(...w);const traveled=callSide?(mh>0&&ml<0&&w.indexOf(mh)<w.indexOf(ml)):(ml<0&&mh>0&&w.indexOf(ml)<w.indexOf(mh));
-  let xb=null;for(let k=i;k>i-10;k--){if(callSide?(I.m[k]>I.sig[k]&&I.m[k-1]<=I.sig[k-1]):(I.m[k]<I.sig[k]&&I.m[k-1]>=I.sig[k-1])){xb=i-k;break}}
-  const broke=callSide?c>I.s7[i]:c<I.s7[i];
-  return {dir:callSide?'call':'put',steps:[
-    step(Math.abs(sl50)>=3,'Long '+(callSide?'down':'up')+'trend (weeks or months)',pct(sl50)+' on the 30-day over 50 days'),
-    step(traveled,'MACD traveled extreme to extreme',f2(callSide?mh:ml)+' to '+f2(callSide?ml:mh)),
-    step(broke,'Price breaks '+(callSide?'above':'below')+' the 7-day',f2(c)+' vs '+f2(I.s7[i])),
-    step(xb!=null,'MACD crosses '+(callSide?'up':'down')+' through signal',xb!=null?(xb?xb+' bars ago':'today'):'Not yet')]};
-}
-
 /* ---------- the chart: candles + SMAs, plus the story's own indicator ---------- */
 // light-dark() tokens only resolve through a real color property, so read them off a probe element
 function tomAt(d,I,i){
@@ -487,7 +453,7 @@ function drawChart(cv,d,o){
   const nice=(lo,hi,k)=>{const step=Math.pow(10,Math.floor(Math.log10((hi-lo)/k||1)));const m=[1,2,2.5,5,10].find(x=>(hi-lo)/(x*step)<=k)||10;const st=m*step;const out=[];for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)out.push(+v.toFixed(6));return out};
   // price
   {const p=P.p;let lo=Infinity,hi=-Infinity;for(let i=s0;i<N;i++){lo=Math.min(lo,d.l[i],I.s30[i]??Infinity,I.s7[i]??Infinity);hi=Math.max(hi,d.h[i],I.s30[i]??-Infinity,I.s7[i]??-Infinity)}
-   if(o.story==='CB'){const ch=channel(d,N-1);if(ch){o.levels=[...(o.levels||[]).filter(x=>!/Support|Resistance/.test(x.label)),{v:ch.hi,label:'Resistance'},{v:ch.lo,label:'Support'}]}}
+   if(o.story==='CB'){const ch=d.channel;if(ch){o.levels=[...(o.levels||[]).filter(x=>!/Support|Resistance/.test(x.label)),{v:ch.hi,label:'Resistance'},{v:ch.lo,label:'Support'}]}}
    for(const lv of o.levels||[]){lo=Math.min(lo,lv.v);hi=Math.max(hi,lv.v)}
    if(pl)for(const v of [pl.ref,pl.chase,pl.stop,pl.exit?.px])if(v>0){lo=Math.min(lo,v);hi=Math.max(hi,v)}
    const pad=(hi-lo)*.06;lo-=pad;hi+=pad;p.lo=lo;p.hi=hi;
@@ -904,10 +870,15 @@ function vMarkets(el){
   +'<form id="addf" style="display:flex;gap:8px;margin-top:8px"><input id="addt" placeholder="Add ticker" autocapitalize="characters" maxlength="8"><button class="pri" type="submit">Add</button></form>'
   +((wl.changes||[]).length?'<p class="small" style="margin-top:12px">'+wl.changes.slice(-6).reverse().map(c=>esc(fmtDate(c.date)+': '+[(c.added||[]).length?'added '+c.added.join(', '):'',(c.removed||[]).length?'removed '+c.removed.join(', '):''].filter(Boolean).join(', ')+' ('+(c.by||'')+')')).join('<br>')+'</p>':'')+'</details>';
 }
+/* The checklist is the scanner's own answer (checks in each chart file, from setup_rules.py in the data repo). The app
+   keeps no copy of the rules: it only draws what the last nightly scan found. */
 function checksHtml(story,d){
-  const r=storyChecks(story,d);const n=r.steps.filter(x=>x.ok).length;const all=n===r.steps.length;
+  const r=d.checks?.[story];
+  if(!r||!r.steps.length)return '<p class="small" style="margin-top:12px">'+(r?'Not enough price history for this checklist yet.':'The checklist fills in after the next nightly scan.')+'</p>';
+  const n=r.steps.filter(x=>x.ok).length;const all=n===r.steps.length;
+  const line=x=>'<div><span class="'+(x.ok?'ok':'no')+'">'+(x.ok?'✓':'✗')+'</span><span>'+esc(x.label)+'</span><b>'+esc(x.val)+'</b></div>';
   return '<div class="ck"><div class="ckh"><span><b>'+esc(STORY[story])+'</b> · '+(r.dir==='put'?'put side':'call side')+'</span><span class="'+(all?'ok':'meh')+'">'+n+' of '+r.steps.length+' steps'+(all?' · setup complete':'')+'</span></div>'
-   +r.steps.map(x=>'<div><span class="'+(x.ok?'ok':'no')+'">'+(x.ok?'✓':'✗')+'</span><span>'+esc(x.label)+'</span><b>'+esc(x.val)+'</b></div>').join('')+'</div>';
+   +r.steps.map(line).join('')+(r.entry?'<div class="ckl">Entry rules</div>'+r.entry.map(line).join(''):'')+'</div>';
 }
 function vChart(el,t){
   const row=(S.market?.rows||[]).find(r=>r.t===t);const pick=S.scouts[0]?.picks?.find(p=>p.ticker===t);
@@ -1042,11 +1013,6 @@ function ticketFromPick(key){
   const p=sc.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return null;const o=p.option||{};const maxPx=maxFor(o.ask);const mx=sizeAtMax(o.ask,FR(p)).contracts;if(!mx){toast(sizeFor(maxPx,FR(p)).why);return null}
   const draft='';
   return {side:'buy',debrief:draft,ticker:p.ticker,direction:p.direction,story:p.story,score:p.score,optionSymbol:o.symbol,label:o.label,expiry:o.expiry,strike:o.strike,thirtyDayExit:o.thirtyDayExit,ask:o.ask,bid:o.bid,contracts:mx,max:mx,sizeFrac:FR(p),type:'limit',limit:maxPx,confirmMove:true,exitPlan:p.exit||'',exitRule:p.exitRule||null,scoutKey:key,onPlan:true,step:'edit'};
-}
-function ticketFromChart(t,dir){
-  const d=S.charts[t];const story=S.story||storyOf(t,d);const r=d?storyChecks(story,d):null;const full=!!(r&&r.steps.every(x=>x.ok)&&r.dir===dir);
-  const plan={TC:'Exit on a daily close back across the 7-day SMA, with the 50% fail-safe underneath.',CB:'Sell if the stock closes back inside the channel, with the 50% fail-safe underneath.',TR:'Sell if the stock closes back through the level it just broke, with the 50% fail-safe underneath.'}[story];
-  return {side:'buy',ticker:t,direction:dir,story,optionSymbol:null,label:null,contracts:0,type:'market',confirmMove:true,exitPlan:plan,exitRule:{story,side:dir},onPlan:full,step:'edit'};
 }
 function ticketFromTrade(id){
   const t=S.trades.find(x=>x.id===id);if(!t)return null;
