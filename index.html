@@ -741,7 +741,7 @@ function sizeFor(ask,fr=1){const a=account();const per=ask*100+FEE();if(!(per>0)
   if(n<1)return {contracts:0,cost:0,why:a.room<per?'Would push open trades past 50% of the account':'One contract costs more than your '+Math.round(a.sizePct*fr*1000)/10+'% position size'+(fr<1?' (half size until this type has 10 closed trades)':'')};return {contracts:n,cost:n*per,why:''}}
 
 /* ---------- data ---------- */
-const CACHE_KEY='scoutdesk-gh-cache-v1';const CACHED=['tasks','goals','events','plan','config','watch','market','status','broker','pbic','insights','scouts','trades','orders','reviews','decisions'];
+const CACHE_KEY='scoutdesk-gh-cache-v1';const CACHED=['tasks','goals','events','plan','config','watch','market','status','broker','insights','scouts','trades','orders','reviews','decisions'];
 function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');if(!c||!c.trades)return false;for(const k of CACHED)if(k in c)S[k]=c[k];return true}catch(e){return false}}
 let cacheT=null;function saveCache(){if(!S.live)return;clearTimeout(cacheT);cacheT=setTimeout(()=>{try{const c={savedAt:new Date().toISOString()};for(const k of CACHED)c[k]=S[k];
   c.trades=S.trades.map(({entrySnap,exitSnap,...t})=>t);localStorage.setItem(CACHE_KEY,JSON.stringify(c))}catch(e){}},1500)}
@@ -769,7 +769,6 @@ async function boot(){
   db.collection('proposals').onSnapshot(q=>{S.proposals=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));if(S.loaded&&!S.detail)render()},()=>{});
   db.doc('status/broker').onSnapshot(s=>{S.broker=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
   db.doc('status/health').onSnapshot(s=>{S.health=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
-  db.doc('status/pbic').onSnapshot(s=>{S.pbic=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
   db.collection('routine').onSnapshot(q=>{S.routine={};q.docs.forEach(d=>S.routine[d.id]=d.data());if(S.loaded)render()},()=>{});
   db.collection('decisions').onSnapshot(once(q=>{S.decisions={};q.docs.forEach(d=>S.decisions[d.id]=d.data())}),fail);
   const live=(f,keep)=>x=>{f(x);if(S.loaded&&!(keep&&S.open))render();saveCache()};
@@ -1174,8 +1173,8 @@ function practiceHtml(){
 /* Ready for real money, per trade type (2026-12-16): each style, direction and Rule of 10 grade earns its own go-live from
    the paper book, which takes every setup that fits the rules. The nightly scan works it out (practice/log.readiness). */
 const RDY_NEED={minTrades:10,minAvg:0,minPF:1.5};
-// Closed paper trades each type needs (set 2026-12-16 from each type's backtest record). Same table as READY_TRADES in scan.py.
-const RDY_TRADES={'TC call':{'10':2,'9':4,'8':10},'CB call':{'8':2,'9':10,'10':10},'TR call':{'9':6,'10':10,'8':10},'TC put':{'9':2,'7-':4,'8':6,'10':10},'TR put':{'7-':6,'8':10,'9':10,'10':10}};
+// Only for a type that needs a different number than RDY_NEED.minTrades (all need 10 since 2026-12-26). Same table as READY_TRADES in scan.py.
+const RDY_TRADES={};
 const RDY_GUARD=['TC call 8','CB call 9','TR put 8'];
 const rdyNeed=g=>g.need||RDY_NEED.minTrades;
 function readyData(){
@@ -1206,7 +1205,7 @@ function readinessHtml(st,compact){
    +'<div><span class="meh">○</span><span>Building</span><b>'+(build.length?build.map(x=>esc(x.name)+' ('+x.g.n+' of '+rdyNeed(x.g)+')').join(' · '):closest?'':'Nothing has closed on paper yet.')+'</b></div>'
    +'<div><span class="meh">'+(work.length?'!':'○')+'</span><span>Needs more work</span><b>'+(work.length?work.map(x=>esc(x.name)+' ('+pc(x.g.avgRet)+' a trade)').join(' · '):'Nothing flagged.')+'</b></div></div>';
   if(compact)return head;
-  return head+'<p class="small">While you paper trade, Scout Desk takes every setup that fits a rule book, with or without a slot, and follows it hour by hour on real option prices. Each trade type has its own number of closed paper trades to reach, from 2 to 10: the types with the strongest backtest record need the fewest. A type is ready once it gets there under its current rules, makes money on average after costs, and has gains at least '+need.minPF+' times the losses. Three weaker types must also stay above zero with their best trade removed. A rule change restarts that book\'s count. Going live is still your own step, and real money would only go on the types marked Ready.'+(rd.empty?' The bars start filling with the next nightly scan.':'')+'</p>'
+  return head+'<p class="small">While you paper trade, Scout Desk takes every setup that fits a rule book, with or without a slot, and follows it hour by hour on real option prices. Each trade type needs '+need.minTrades+' closed paper trades of its own. A type is ready once it gets there under its current rules, makes money on average after costs, and has gains at least '+need.minPF+' times the losses. Three weaker types must also stay above zero with their best trade removed. A rule change restarts that book\'s count. Going live is still your own step, and real money would only go on the types marked Ready.'+(rd.empty?' The bars start filling with the next nightly scan.':'')+'</p>'
    +rd.books.map(b=>'<div class="rdy"><div class="rh"><b>'+esc(bname(b))+'</b><span class="small mu">'+(b.all?.n?b.all.n+' closed, '+pc(b.all.avgRet)+' a trade, all grades':(b.all?.open?b.all.open+' open':'No closed trades'))+'</span></div>'+b.grades.map(rowHtml).join('')+'</div>').join('');
 }
 function weekStats(wk){const [a,b]=weekRange(wk);const inW=x=>x&&x>=a&&x<=b;const opened=S.trades.filter(t=>inW(t.entryDate)&&!String(t.id).includes('-p'));const closed=S.trades.filter(t=>t.status==='closed'&&inW(t.exitDate));
@@ -1392,22 +1391,6 @@ function routineFor(ds){
 function missedDays(){const out=[];const today=ctToday();for(let i=7;i>=1;i--){const ds=addDays(today,-i);if(ds<ROUTINE_START)continue;const r=routineFor(ds);const miss=r.blocks.flatMap(b=>b.steps.filter(s=>s.missed));if(miss.length)out.push({ds,miss})}
   const r=routineFor(today);const late=r.blocks.flatMap(b=>b.steps.filter(s=>s.missed));if(late.length)out.push({ds:today,miss:late});return out}
 function shiftLine(r){return (r.on?'Work 6 PM to 6 AM tonight.':'Off tonight.')+(r.after?' Coming off a night shift: sleep first, the 2:30 check is optional.':'')}
-/* Inner Circle weekly call. Capture runs only when Micah taps Capture now, which opens the on-demand scheduled task
-   (PBIC_RUN) so he can tap Run now. The run writes status/pbic {week (Monday, YYYY-MM-DD), state 'captured'|'pending',
-   lastCheck, lastResult 'captured'|'pc-off'|'not-posted'|'failed', capturedAt, backlog}. The call airs Mondays 4 PM CT. */
-const PBIC_RUN='https://claude.ai/code/routines/trig_01ENDwNYGdWfMizPPW3cQigQ';
-function pbicView(){
-  const today=ctToday(),wd=dow(today),wk=addDays(today,-((wd+6)%7));const p=S.pbic||{};
-  const got=p.week>=wk&&p.state==='captured';const back=+p.backlog||0;
-  const backTxt=back?' '+back+' older call'+(back>1?'s':'')+' also waiting.':'';
-  if(got){const none=p.lastResult==='not-posted';
-    return {done:'<div class="pb done" role="status"><span class="ic" aria-hidden="true">✓</span><div style="flex:1"><b>'+(none?'No Inner Circle call this week':'Inner Circle call captured')+'</b><div class="m">'+(none?'Ryan skipped it.':(p.capturedAt?'Grabbed '+esc(fmtTime(p.capturedAt))+'. ':'')+'Notes and any rule ideas are in Planner.')+(back?backTxt:'')+'</div></div></div>'}}
-  if(wd===1&&ctMin()<20*60&&!back)return {};
-  const recent=p.lastCheck&&Date.now()-new Date(p.lastCheck)<36e5*12;
-  const last=!recent?'':p.lastResult==='pc-off'?' Last try '+esc(fmtTime(p.lastCheck))+': your PC was off.':p.lastResult==='not-posted'?' Last try '+esc(fmtTime(p.lastCheck))+': not posted yet.':p.lastResult==='failed'?' Last try '+esc(fmtTime(p.lastCheck))+' failed, try again.':'';
-  const t=wd===1&&ctMin()<20*60?'Older Inner Circle call not captured':'Inner Circle call not captured yet';
-  return {alert:'<a class="pb tap need" href="'+PBIC_RUN+'" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>'+t+'</b><div class="m">Open Brave on your PC, then tap here and hit Run now.'+backTxt+last+'</div></div><span class="mu" style="white-space:nowrap">Capture now ›</span></a>'};
-}
 function todayCard(){
   const r=routineFor(ctToday());const miss=missedDays();
   const blk=r.blocks.find(b=>b.state==='now')||r.blocks.find(b=>b.state==='later'&&!b.optional)||r.blocks.find(b=>b.state==='later')||r.blocks.filter(b=>!b.optional).slice(-1)[0];
@@ -1506,6 +1489,7 @@ function eventsBetween(a,b){
   return out.sort((x,y)=>x.date.localeCompare(y.date)||String(x.time||'99').localeCompare(String(y.time||'99')));
 }
 const GOAL_METRIC={
+  ready:{label:'Trade types ready for real money',get:()=>readyData().books.flatMap(b=>b.grades).filter(g=>!g.tracking&&g.status==='ready').length},
   wins10:{label:'Wins in my last 10 paper trades',get:()=>stats().closed.slice(-10).filter(t=>t.pnl>0).length},
   closed:{label:'Paper trades closed',get:()=>stats().n},
   pnl:{label:'Realized P/L, $',get:()=>Math.round(stats().pnl)},
@@ -1544,7 +1528,6 @@ function vToday(el){
   if(md){const st=stats(),sk=streaks();
     if(st.lossStreak>=3)alerts.push(item('!','need','Three losses in a row','Review before the next trade.','data-go="log"'));
     if(sk.w>=5)alerts.push(item('!','need',sk.w+' wins in a row','Same size, same rules. Guard against ego.','data-go="trades"'))}
-  const pb=pbicView();if(pb.alert)alerts.push(pb.alert);
   const due=openTasks().filter(t=>t.due&&t.due<=today);
   const evs=eventsBetween(today,today);
   const yest=missedDays().filter(x=>x.ds===addDays(today,-1)||(x.ds<today&&!md&&x.ds>=addDays(today,-3))).slice(-1)[0];
@@ -1559,7 +1542,6 @@ function vToday(el){
    +(yest?'<p class="small" style="margin:-4px 0 0"><span class="lnk" data-routine="'+yest.ds+'">'+esc(dayLabel(yest.ds))+': '+yest.miss.length+' step'+(yest.miss.length>1?'s':'')+' skipped. Tick any you did.</span></p>':'')
    +(due.length?'<div class="sec">Due</div>'+due.map(taskRow).join(''):'')
    +(evs.length?'<div class="sec">On the calendar</div>'+evs.map(e=>eventRow(e,0)).join(''):'')
-   +(pb.done&&dow(today)!==1?'<div class="sec">This week</div>'+pb.done:'')
    +(!alerts.length&&!stepsLeft&&!due.length&&!evs.length?'<div class="empty"><b>All clear</b>'+(blk?'Today\'s routine is done.':'No business tasks today.')+' Nothing needs you.</div>':'')
    +(()=>{const a=addDays(today,1),b=addDays(today,7);const up=[...openTasks().filter(t=>t.due&&t.due>today&&t.due<=b).map(t=>({d:t.due,h:taskRow(t)})),...eventsBetween(a,b).map(e=>({d:e.date,h:eventRow(e,1)}))].sort((x,y)=>x.d.localeCompare(y.d));
       return up.length?'<details style="margin-top:14px"><summary>Next 7 days ('+up.length+')</summary>'+up.map(x=>x.h).join('')+'</details>':''})();
