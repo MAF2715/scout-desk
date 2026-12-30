@@ -71,6 +71,8 @@ input,textarea{font:16px -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-s
 .tk{font-size:26px;font-weight:700;letter-spacing:-.03em}
 .px{color:var(--mute);font-size:14px;margin-top:1px}
 .score{display:grid;place-items:center;align-content:center;width:56px;height:56px;border-radius:50%;font-size:22px;font-weight:700;color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent);white-space:nowrap;line-height:1}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.vs>div{border-radius:12px;background:var(--panel);padding:10px 14px}.vs span{display:block;font-size:12.5px;color:var(--mute)}.vs b{display:block;font-size:15px;font-weight:600;margin-top:2px}
+.mine{margin-top:12px;border-radius:12px;background:var(--panel);padding:12px 14px}.mine .seg{margin:6px 0 10px}.grades{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.grades button{flex:1 0 44px;min-height:44px;padding:0;border-radius:10px;border:0;background:var(--card);color:var(--ink);font-weight:600}.grades button.on{background:var(--acc);color:var(--accInk)}.mine .seg button{min-height:44px;flex:1 1 0;padding:0 4px}
 .score small{display:block;font-size:9.5px;color:var(--acc);font-weight:600;margin-top:3px;letter-spacing:0}
 .tags{display:flex;gap:6px;flex-wrap:wrap;padding:8px 0 12px}
 .tag{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--ind) 13%,transparent);color:var(--ind);white-space:nowrap}
@@ -302,7 +304,7 @@ details summary{cursor:pointer;color:var(--acc);font-weight:500;font-size:16px;p
    Layout: col/<collection>.json holds a whole small collection as {id: doc}; doc/<path>.json holds one document.
    The same API as before: db.doc(p).get/set/update/delete/onSnapshot, db.collection(c).orderBy/limit/get/add/onSnapshot. */
 const GH={owner:'MAF2715',repo:'scout-desk-data',branch:'main',key:'scoutdesk-gh-token'};
-const BUNDLED=new Set(['trades','scouts','orders','reviews','proposals','routine','decisions','tasks','goals','events']);
+const BUNDLED=new Set(['trades','scouts','orders','reviews','proposals','routine','decisions','tasks','goals','events','mycalls']);
 function ghToken(){try{return localStorage.getItem(GH.key)||''}catch(e){return ''}}
 function ghApi(tok,path,opt={}){
   return fetch('https://api.github.com/repos/'+GH.owner+'/'+GH.repo+path,{method:opt.method||'GET',body:opt.body,cache:'no-store',
@@ -315,37 +317,38 @@ async function ghDb(){
   const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
   const b64e=s=>{const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.length;i+=0x8000)o+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(o)};
   const clone=x=>x==null?x:JSON.parse(JSON.stringify(x));
-  const F={},L={},Q={},loading={},pend={};
+  const F={},L={},Q={},loading={},pend={},conf={};  /* conf: the last copy GitHub itself returned or accepted */
   const fail=r=>{if(r.status===401){try{localStorage.removeItem(GH.key)}catch(e){}location.reload()}return {code:'http-'+r.status}};
   async function readFile(file){
     const r=await ghApi(tok,'/contents/'+enc(file)+'?ref='+GH.branch);
-    if(r.status===404)return {sha:null,data:null};
+    if(r.status===404)return conf[file]={sha:null,data:null};
     if(!r.ok)throw fail(r);
     const j=await r.json();let text;
     if(j.encoding==='base64'&&j.content)text=b64d(j.content);
     else{const rr=await ghApi(tok,'/contents/'+enc(file)+'?ref='+GH.branch,{accept:'application/vnd.github.raw'});if(!rr.ok)throw fail(rr);text=await rr.text()}
-    return {sha:j.sha,data:text.trim()?JSON.parse(text):null};
+    return conf[file]={sha:j.sha,data:text.trim()?JSON.parse(text):null};
   }
   const notify=file=>(L[file]||[]).forEach(fn=>{try{fn()}catch(e){console.error(e)}});
-  function load(file){if(F[file])return Promise.resolve(F[file]);return loading[file]??=readFile(file).then(x=>{F[file]=x;delete loading[file];return x},e=>{delete loading[file];throw e})}
-  function write(file,mutate,label){
-    if(F[file])F[file]={sha:F[file].sha,data:mutate(clone(F[file].data))};notify(file);
+  function load(file){if(F[file])return Promise.resolve(F[file]);return loading[file]??=readFile(file).then(x=>{F[file]=x;delete loading[file];return x},e=>{delete loading[file];setNet(false);throw e})}
+  function write(file,mutate,label,wait){
+    if(!wait){if(F[file])F[file]={sha:F[file].sha,data:mutate(clone(F[file].data))};notify(file)}
     const run=async()=>{
       for(let a=0;a<4;a++){
-        const cur=a===0&&F[file]&&F[file].sha!==undefined?F[file]:await readFile(file);
-        const next=mutate(clone(a===0?F[file]?.data??cur.data:cur.data));
+        const cur=a===0&&conf[file]?conf[file]:await readFile(file);
+        const next=mutate(clone(cur.data));
         let r;
         if(next===undefined){if(!cur.sha)return;r=await ghApi(tok,'/contents/'+enc(file),{method:'DELETE',body:JSON.stringify({message:label,sha:cur.sha,branch:GH.branch})})}
         else r=await ghApi(tok,'/contents/'+enc(file),{method:'PUT',body:JSON.stringify({message:label,content:b64e(JSON.stringify(next,null,1)),branch:GH.branch,...(cur.sha?{sha:cur.sha}:{})})});
-        if(r.ok){const j=next===undefined?null:await r.json();F[file]={sha:j?j.content.sha:null,data:next===undefined?null:next};notify(file);return}
-        if(r.status===409||r.status===422){F[file]=await readFile(file).catch(()=>F[file]);continue}
+        if(r.ok){const j=next===undefined?null:await r.json();F[file]=conf[file]={sha:j?j.content.sha:null,data:next===undefined?null:next};notify(file);return}
+        if(r.status===409||r.status===422){await readFile(file).then(x=>{F[file]=x}).catch(()=>{delete conf[file]});continue}
         throw fail(r);
       }
       throw {code:'conflict'};
     };
     pend[file]=(pend[file]||0)+1;
     const p=(Q[file]||Promise.resolve()).then(run,run).finally(()=>{pend[file]--});Q[file]=p.catch(()=>{});
-    return p.catch(async e=>{F[file]=await readFile(file).catch(()=>F[file]);notify(file);throw e});
+    /* a save that failed is dropped from the screen and never sent later */
+    return p.catch(async e=>{await readFile(file).catch(()=>{});if(conf[file])F[file]=conf[file];notify(file);throw e});
   }
   const where=p=>{const s=p.split('/');return s.length===2&&BUNDLED.has(s[0])?{file:'col/'+s[0]+'.json',id:s[1]}:{file:'doc/'+p+'.json'}};
   const docSnap=p=>{const w=where(p);const f=F[w.file];const v=w.id?f?.data?.[w.id]:f?.data;return {exists:v!=null,id:p.split('/').pop(),data:()=>clone(v)}};
@@ -363,17 +366,25 @@ async function ghDb(){
     return {orderBy:(f,dir)=>col(c,{...o,ob:[f,dir||'asc']}),limit:n=>col(c,{...o,lim:n}),doc:id=>doc(c+'/'+id),
       get:async()=>{await load(file);return snap()},
       onSnapshot(cb,err){(L[file]??=[]).push(()=>cb(snap()));load(file).then(()=>cb(snap()),e=>err&&err(e));return()=>{}},
+      /* first save wins, and nothing shows it until it is saved (your call on a pick) */
+      once:(id,d)=>write(file,cur=>cur&&cur[id]?cur:{...(cur||{}),[id]:clone(d)},'Scout Desk app: '+c+'/'+id,true),
       add:async d=>{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);await doc(c+'/'+id).set(d);return {id}}}};
   /* stay current: when the branch moves (the scan, the order desk or another phone wrote), reload the files that changed */
-  let etag='',busy=false;
-  async function poll(){
-    if(busy||document.visibilityState!=='visible')return;busy=true;
-    try{const r=await ghApi(tok,'/git/ref/heads/'+GH.branch,{headers:etag?{'If-None-Match':etag}:{}});
-      if(r.status===304||!r.ok)return;etag=r.headers.get('ETag')||'';const ref=await r.json();
-      const t=await ghApi(tok,'/git/trees/'+ref.object.sha+'?recursive=1');if(!t.ok)return;const tree=(await t.json()).tree||[];const sha={};for(const x of tree)sha[x.path]=x.sha;
-      for(const file of Object.keys(F)){if(pend[file]>0||loading[file])continue;if((sha[file]||null)!==F[file].sha){F[file]=await readFile(file);notify(file)}}}
-    catch(e){}finally{busy=false}}
-  setInterval(poll,45000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});setTimeout(poll,20000);
+  let etag='',inflight=null;
+  async function check(){
+    try{
+      /* anything that never loaded (opened with no signal) is loaded as soon as GitHub answers */
+      for(const file of Object.keys(L))if(!F[file]){await load(file);notify(file)}
+      const r=await ghApi(tok,'/git/ref/heads/'+GH.branch,{headers:etag?{'If-None-Match':etag}:{}});
+      if(r.status===304){setNet(true);return true}
+      if(!r.ok)throw fail(r);const tag=r.headers.get('ETag')||'';const ref=await r.json();
+      const t=await ghApi(tok,'/git/trees/'+ref.object.sha+'?recursive=1');if(!t.ok)throw fail(t);const tree=(await t.json()).tree||[];const sha={};for(const x of tree)sha[x.path]=x.sha;
+      for(const file of Object.keys(F)){if(pend[file]>0||loading[file])continue;if((sha[file]||null)!==F[file].sha){F[file]=await readFile(file);notify(file)}}
+      etag=tag;setNet(true);return true}
+    catch(e){setNet(false);return false}}
+  function poll(force){if(!force&&document.visibilityState!=='visible')return Promise.resolve(true);return inflight??=check().finally(()=>{inflight=null})}
+  addEventListener('online',()=>poll(true));addEventListener('offline',()=>setNet(false));
+  setInterval(()=>poll(),45000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});setTimeout(()=>poll(),20000);
   const raw=async path=>{const r=await ghApi(tok,'/contents/'+enc(path)+'?ref='+GH.branch,{accept:'application/vnd.github.raw'});if(!r.ok)throw fail(r);return r.text()};
   return {doc,collection:col,raw,refresh:poll};
 }
@@ -383,7 +394,7 @@ const TM={start:performance.now(),standalone:!!(navigator.standalone||matchMedia
 {
 const START=10000;
 const FEE=()=>Number(S.config?.commissionPerContract??0.65);
-const S={tasks:[],goals:[],events:[],plan:null,pseg:'goals',arm:null,routine:{},orders:[],reviews:{},proposals:[],drafts:{},ticket:null,db:null,sample:null,config:null,watch:null,market:null,status:null,scouts:[],trades:[],decisions:{},insights:null,chat:[],loaded:false,err:null,busy:false,open:null,detail:null,charts:{},range:90,filter:'all',q:''};
+const S={tasks:[],goals:[],events:[],plan:null,pseg:'goals',arm:null,routine:{},orders:[],reviews:{},proposals:[],drafts:{},ticket:null,db:null,sample:null,config:null,watch:null,market:null,status:null,scouts:[],trades:[],decisions:{},calls:null,insights:null,chat:[],loaded:false,err:null,busy:false,open:null,detail:null,charts:{},range:90,filter:'all',q:''};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=(n,d=0)=>(n<0?'-':'')+'$'+Math.abs(Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -497,6 +508,14 @@ function drawChart(cv,d,o){
 /* ---------- entry and exit plan, drawn on the chart and saved as pictures ---------- */
 S.snaps={};
 const shortDate=ds=>ds?new Date(String(ds).length===10?ds+'T12:00:00':ds).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
+/* Put rule books: the same numbers the order desk uses (PUT_BOOKS in ref/rules.json; these are the fallback) */
+let PUT_BOOKS={TC:{stop:.5,be:.25,trail:[.5,.25],tgt:.75,days:10},TR:{stop:.4,tgt:.75,days:15}};
+/* what the current trail really allows, said in the plan */
+function trailNote(direction,story,putBook){
+  if(direction==='put'){if(!putBook)return story==='CB'?'':'With this trail, a trade that has been up 50% can still finish about 25% under what you paid.';
+    const b=PUT_BOOKS[story];return b&&!b.be&&!b.trail?'This put has no trail: it can be well up and still finish at the '+Math.round(b.stop*100)+'% stop.':''}
+  return story==='CB'?'The trail starts only once this is up 200%. Until then, a trade that was well up can still finish at a loss.':'With this trail, a trade that has been up 50% can still finish about 25% under what you paid.';
+}
 // One plan shape for a scout pick, an order ticket or a trade
 function planOf(x){
   if(!x)return null;
@@ -507,9 +526,10 @@ function planOf(x){
   const er=x.entrySnap?.read||{};
   const ref=filled?(er.intraday??er.close??null):(pick?.price??null);
   const rule=x.exitRule||pick?.exitRule||{};const story=x.story||pick?.story;
-  const stop=story!=='TC'&&rule.level?Number(rule.level):null;
+  const pb=!up&&rule.putBook?PUT_BOOKS[story]||null:null;
+  const stop=!pb&&story!=='TC'&&rule.level?Number(rule.level):null;
   const opt=filled?Number(x.entryPrice):(Number(x.maxPrice||x.limit)||(pick?.option?.ask?maxFor(pick.option.ask):null));
-  return {up,story,ref:ref!=null?Number(ref):null,chase:!filled&&ref?ref*(1+dir*.03):null,stop,tc:story==='TC',opt,filled,entryDate:filled?x.entryDate:null,
+  return {up,story,pb,note:trailNote(x.direction,story,!!rule.putBook),ref:ref!=null?Number(ref):null,chase:!filled&&ref?ref*(1+dir*.03):null,stop,tc:!pb&&story==='TC',opt,filled,entryDate:filled?x.entryDate:null,
     thirty:x.thirtyDayExit||pick?.option?.thirtyDayExit||null,trail:filled&&x.status==='open'?x.stopNote||null:null,
     entryText:pick?.entry||'',exitText:x.exit||x.exitPlan||pick?.exit||''};
 }
@@ -538,16 +558,26 @@ function drawPlan(ctx,g){
   // the option side of the plan
   if(!o.compact&&pl.opt){const L2=[];const op=pl.opt;
     if(pl.exit){L2.push(['Option in '+fm(op)+(pl.exit.opt!=null?' · out '+fm(pl.exit.opt):''),C.ink]);if(pl.exit.pnl!=null)L2.push([(pl.exit.pnl>=0?'+':'-')+'$'+Math.abs(Math.round(pl.exit.pnl)).toLocaleString('en-US')+(pl.exit.pnlPct!=null?' ('+(pl.exit.pnlPct>=0?'+':'')+Number(pl.exit.pnlPct).toFixed(1)+'%)':'')+' after commissions',pl.exit.pnl>=0?C.up:C.dn])}
-    else{L2.push([(pl.filled?'Option in at ':'Option: pay up to ')+fm(op),C.ink]);L2.push(['Fail-safe '+fm(op*.5)+' (-50%)',C.dn]);
-      L2.push([pl.trail||('Up '+(pl.story==='CB'?'200%':'50%')+' ('+fm(op*(pl.story==='CB'?3:1.5))+'): 50% trail starts'),C.up]);if(pl.thirty)L2.push(['Sell by '+shortDate(pl.thirty)+' (30-day rule)',C.mute])}
+    else{L2.push([(pl.filled?'Option in at ':'Option: pay up to ')+fm(op),C.ink]);if(pl.pb){const b=pl.pb;if(pl.trail)L2.push([pl.trail.split('. ')[0],C.dn]);else{L2.push(['Stop '+fm(op*(1-b.stop))+' (-'+Math.round(b.stop*100)+'%)',C.dn]);if(b.be)L2.push(['Up '+Math.round(b.be*100)+'%: stop moves to what you paid',C.mute]);if(b.trail)L2.push(['Up '+Math.round(b.trail[0]*100)+'%: '+Math.round(b.trail[1]*100)+'% trail',C.mute])}
+        L2.push(['Sell at '+fm(op*(1+b.tgt))+' (+'+Math.round(b.tgt*100)+'%)',C.up]);L2.push(['Out at the close of session '+b.days,C.mute])}
+      else{L2.push(['Fail-safe '+fm(op*.5)+' (-50%)',C.dn]);
+      L2.push([pl.trail||('Up '+(pl.story==='CB'?'200%':'50%')+' ('+fm(op*(pl.story==='CB'?3:1.5))+'): 50% trail starts'),C.up])}if(pl.thirty)L2.push(['Sell by '+shortDate(pl.thirty)+' (30-day rule)',C.mute])}
     let y=p.y+28;for(const [t,c] of L2){tag(t,L+4,y,c);y+=17}}
 }
 function planHtml(x,title){
   const pl=planOf(x);if(!pl)return '';const fm=v=>money(v,2);const rows=[];
   rows.push(['Entry',pl.filled?'Filled '+fmtDate(pl.entryDate)+' at '+fm(pl.opt)+' a contract'+(pl.ref?', with the stock at '+fm(pl.ref):'')+'.':(pl.entryText||'Buy after the first hour once the stock and its index move your way.')+(pl.ref?' Green zone on the chart: '+fm(pl.ref)+' to '+fm(pl.chase)+'.':'')]);
+  const b=pl.pb;
+  if(b){
+    rows.push(['Stop',pl.trail?pl.trail+'.':Math.round(b.stop*100)+'% stop'+(pl.opt?': sell if the option falls to '+fm(pl.opt*(1-b.stop)):'')+'.'+(b.be?' Once up '+Math.round(b.be*100)+'%, the stop moves to what you paid.':'')+(b.trail?' Once up '+Math.round(b.trail[0]*100)+'%, a '+Math.round(b.trail[1]*100)+'% trail follows its best price.':'')]);
+    rows.push(['Profit','Sell at +'+Math.round(b.tgt*100)+'%'+(pl.opt?' ('+fm(pl.opt*(1+b.tgt))+')':'')+'.']);
+    rows.push(['Time','Out at the close of session '+b.days+(pl.thirty?', and no later than '+fmtDate(pl.thirty)+' (30-day rule)':'')+'.']);
+  }else{
   rows.push(['Stop',(pl.exitText||'')+(pl.opt?' Fail-safe: sell if the option falls to '+fm(pl.opt*.5)+'.':'')]);
   rows.push(['Profit',pl.trail?pl.trail+'.':'Once the option is up '+(pl.story==='CB'?'200%':'50%')+(pl.opt?' ('+fm(pl.opt*(pl.story==='CB'?3:1.5))+')':'')+', a trailing stop follows it 50% under the peak. A Trouble Tom against the trade tightens it to 10%.']);
   if(pl.thirty)rows.push(['Time','Sell by '+fmtDate(pl.thirty)+' (30-day rule).']);
+  }
+  if(pl.note&&!pl.exit)rows.push(['Know',pl.note]);
   return '<h2>'+esc(title)+'</h2><div class="plan2">'+rows.map(([k,v])=>'<div><span>'+esc(k)+'</span><b style="font-weight:500">'+esc(v)+'</b></div>').join('')+'</div>';
 }
 // Draw a plan chart off screen and return it as a JPEG data URL small enough for one database document
@@ -707,7 +737,7 @@ function sizeFor(ask,fr=1){const a=account();const per=ask*100+FEE();if(!(per>0)
   if(n<1)return {contracts:0,cost:0,why:a.room<per?'Would push open trades past 50% of the account':'One contract costs more than your '+Math.round(a.sizePct*fr*1000)/10+'% position size'+(fr<1?' (half size until this type has 10 closed trades)':'')};return {contracts:n,cost:n*per,why:''}}
 
 /* ---------- data ---------- */
-const CACHE_KEY='scoutdesk-gh-cache-v1';const CACHED=['tasks','goals','events','plan','config','watch','market','status','broker','insights','scouts','trades','orders','reviews','decisions'];
+const CACHE_KEY='scoutdesk-gh-cache-v1';const CACHED=['tasks','goals','events','plan','config','watch','market','status','broker','insights','scouts','trades','orders','reviews','decisions','calls'];
 function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');if(!c||!c.trades)return false;for(const k of CACHED)if(k in c)S[k]=c[k];return true}catch(e){return false}}
 let cacheT=null;function saveCache(){if(!S.live)return;clearTimeout(cacheT);cacheT=setTimeout(()=>{try{const c={savedAt:new Date().toISOString()};for(const k of CACHED)c[k]=S[k];
   c.trades=S.trades.map(({entrySnap,exitSnap,...t})=>t);localStorage.setItem(CACHE_KEY,JSON.stringify(c))}catch(e){}},1500)}
@@ -718,8 +748,8 @@ async function boot(){
   const timer=setTimeout(()=>{if(!S.loaded){S.err='Taking a while to load. Check your connection and reopen the app.';render()}},10000);
   const db=await ghDb();TM.db=performance.now();
   if(!db){clearTimeout(timer);S.needToken=true;render();return}
-  db.raw('ref/content.json').then(t=>{const c=JSON.parse(t);VIDEO_CASES=c.videoCases||[]}).catch(()=>{});db.raw('ref/playbook.txt').then(t=>{S.playbook=t;if(view()==='planner')render()}).catch(()=>{});
-  S.db=db;const fail=e=>{clearTimeout(timer);S.err='Could not load data ('+(e?.code||'error')+').';render()};
+  db.raw('ref/rules.json').then(t=>{const b=JSON.parse(t).PUT_BOOKS;if(b)PUT_BOOKS=b}).catch(()=>{});db.raw('ref/content.json').then(t=>{const c=JSON.parse(t);VIDEO_CASES=c.videoCases||[]}).catch(()=>{});db.raw('ref/playbook.txt').then(t=>{S.playbook=t;if(view()==='planner')render()}).catch(()=>{});
+  S.db=db;const fail=e=>{clearTimeout(timer);S.err='Could not load data ('+(e?.code||'no signal')+'). It tries again on its own.';setNet(false);render()};
   let pending=8;const done=()=>{if(--pending===0){S.loaded=true;S.live=true;S.fromCache=false;TM.data=performance.now();S.charts={};clearTimeout(timer);saveCache();setTimeout(ensureSnaps,1500)}render()};
   const once=f=>{let first=true;return x=>{f(x);if(first){first=false;done()}else{render();saveCache()}}};
   db.doc('config/main').onSnapshot(once(s=>S.config=s.exists?s.data():null),fail);
@@ -737,6 +767,7 @@ async function boot(){
   db.doc('status/health').onSnapshot(s=>{S.health=s.exists?s.data():null;if(S.loaded&&!S.detail)render()},()=>{});
   db.collection('routine').onSnapshot(q=>{S.routine={};q.docs.forEach(d=>S.routine[d.id]=d.data());if(S.loaded)render()},()=>{});
   db.collection('decisions').onSnapshot(once(q=>{S.decisions={};q.docs.forEach(d=>S.decisions[d.id]=d.data())}),fail);
+  db.collection('mycalls').onSnapshot(q=>{S.calls={};q.docs.forEach(d=>S.calls[d.id]=d.data());if(S.loaded){render();saveCache()}},()=>{});
   const live=(f,keep)=>x=>{f(x);if(S.loaded&&!(keep&&S.open))render();saveCache()};
   db.collection('tasks').onSnapshot(live(q=>S.tasks=q.docs.map(d=>({id:d.id,...d.data()})),1),()=>{});
   db.collection('goals').onSnapshot(live(q=>S.goals=q.docs.map(d=>({id:d.id,...d.data()})),1),()=>{});
@@ -747,8 +778,9 @@ async function boot(){
 /* ---------- shell ---------- */
 const VIEWS=['today','planner','scout','markets','trades','log'];
 const view=()=>{let h=location.hash.slice(1);if(h==='journal')h='log';return VIEWS.includes(h)?h:'today'};
+function setNet(ok){if(!!S.offline===!ok)return;S.offline=!ok;header()}
 function header(){
-  const sy=$('#syncing');if(sy)sy.hidden=!S.fromCache;
+  const sy=$('#syncing');if(sy){sy.hidden=!(S.fromCache||S.offline);sy.textContent=S.offline?'Offline · saved copy':'Updating…'}
   const live=S.config?.broker?.mode==='live';const mp=$('#modepill');if(mp){mp.textContent=live?'Live':'Paper';mp.style.background=live?'color-mix(in srgb,var(--dn) 18%,transparent)':'';mp.style.color=live?'var(--dn)':''}
   const a=account();const tot=(a.equity/a.start-1)*100;
   $('#acct').innerHTML='<b>'+esc(money(a.equity))+'</b><span><span class="'+cls(tot)+'">'+esc(pct(tot))+'</span> since start</span>';
@@ -764,7 +796,7 @@ function render(){
   const openD=key===lastKey?new Set(keys().filter(([d])=>d.open).map(x=>x[1])):new Set();
   const typing=document.activeElement?.dataset?.draft;
   lastKey=key;_render();
-  if(typing?.startsWith('cx_')){const i=$('[data-draft="'+typing+'"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
+  if(/^(cx_|call_|rv_|xd_)/.test(typing||'')){const i=$('[data-draft="'+typing+'"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
   if(openD.size)keys().forEach(([d,k])=>{if(openD.has(k))d.open=true});
 }
 function _render(){
@@ -794,8 +826,35 @@ function openDetail(d){S.detail=d;S.open=null;try{history.pushState({sd:1,detail
 function goBack(){if(S.viewer){closeViewer();return}if(history.state?.sd){history.back();return}S.detail=S.detail?.from==='drill'?{type:'drill'}:null;render();top()}
 
 /* ---------- scout ---------- */
-function miniFor(p,id){
+/* Your call first (Micah, 2026-12-30): on a pick from the latest scout list, Scout Desk's Story, grade and everything that
+   gives them away stay hidden until you lock in your own. Picks already passed, ordered or traded are not hidden. */
+const CALL_GRADES=[1,2,3,4,5,6,8,9,10];
+function hiddenKey(t){const sc=S.scouts[0];if(!sc?.picks?.some(p=>p.ticker===t))return '';const k=sc.date+'_'+t;
+  return S.calls?.[k]||S.decisions[k]||S.orders.some(o=>o.scoutKey===k)||S.trades.some(x=>x.id===k)?'':k}
+const noGrades=(text,list)=>list?.picks?.some(p=>hiddenKey(p.ticker)===list.date+'_'+p.ticker)?String(text||'').replace(/\s*\(\d{1,2}\)/g,''):String(text||'');
+function callForm(key){
+  if(!S.calls)return '<div class="mine small">Checking for your saved call…</div>';
+  const st=S.drafts['call_story_'+key],g=S.drafts['call_grade_'+key];
+  return '<div class="mine" data-call="'+esc(key)+'"><b>Your call first</b><p class="small" style="margin:4px 0 10px">Read the chart, then pick the Story and grade it. Scout Desk shows its read once yours is locked, and a locked call can\'t be changed.</p>'
+  +'<div class="small">Story</div><div class="seg">'+['TC','CB','TR'].map(k=>'<button type="button" data-cstory="'+k+'" aria-pressed="'+(st===k)+'" class="'+(st===k?'on':'')+'">'+({TC:'Continuation',CB:'Breakout',TR:'Reversal'})[k]+'</button>').join('')+'</div>'
+  +'<div class="small">Your grade, Rule of 10 (no 7s)</div><div class="grades">'+CALL_GRADES.map(n=>'<button type="button" data-cgrade="'+n+'" aria-pressed="'+(Number(g)===n)+'" class="'+(Number(g)===n?'on':'')+'">'+n+'</button>').join('')+'</div>'
+  +'<textarea rows="2" data-draft="call_why_'+esc(key)+'" placeholder="Why? (optional)" aria-label="Why you graded it that way">'+esc(S.drafts['call_why_'+key]||'')+'</textarea>'
+  +'<div class="act" style="padding:10px 0 0"><button type="button" class="pri" data-lock="'+esc(key)+'">Lock it in</button></div></div>';
+}
+function versus(key,p){
+  const c=S.calls?.[key];if(!c)return '';
+  const col=(who,story,grade)=>'<div><span>'+who+'</span><b>'+esc(STORY[story]||story||'-')+'</b><b>Grade '+esc(grade??'-')+'</b></div>';
+  return '<div class="vs">'+col('You',c.story,c.grade)+col('Scout Desk',p.story,p.score)+'</div>'+(c.why?'<p class="small" style="margin:8px 0 0"><b>Your why:</b> '+esc(c.why)+'</p>':'');
+}
+async function lockCall(key){
+  const story=S.drafts['call_story_'+key],grade=Number(S.drafts['call_grade_'+key]);
+  if(!story){toast('Pick a Story first');return}if(!CALL_GRADES.includes(grade)){toast('Give it a grade first');return}
+  await S.db.collection('mycalls').once(key,{ticker:key.slice(11),scoutDate:key.slice(0,10),story,grade,why:String(S.drafts['call_why_'+key]||'').trim().slice(0,1000),lockedAt:new Date().toISOString()});
+  ['call_story_','call_grade_','call_why_'].forEach(x=>delete S.drafts[x+key]);toast('Locked in');render();
+}
+function miniFor(p,id,hide){
   setTimeout(()=>{const box=document.getElementById(id);if(!box)return;const full=S.charts[p.ticker];
+    if(hide){const show=x=>{const b=document.getElementById(id);if(b&&x)mountChart(b,{...x,channel:null},{title:p.ticker,range:60,compact:true,story:'TC',levels:[]})};if(full)show(full);else loadChart(p.ticker).then(show).catch(()=>{});return}
     if(full)return mountChart(box,full,{title:p.ticker,range:60,compact:true,story:p.story,levels:lvls(p,1),plan:planOf(p)});
     const c=p.chart;if(!c?.close)return;const d={t:c.close.map((_,i)=>String(i)),o:c.close.map((x,i)=>i?c.close[i-1]:x),h:c.close.map((x,i)=>Math.max(x,i?c.close[i-1]:x)),l:c.close.map((x,i)=>Math.min(x,i?c.close[i-1]:x)),c:c.close,v:c.close.map(()=>0)};
     if(d.c.length>=35)mountChart(box,d,{title:p.ticker,compact:true,story:p.story==='CB'?'TC':p.story,levels:lvls(p)});
@@ -806,6 +865,9 @@ function miniFor(p,id){
 const lvls=(p,noExit)=>{const out=[];const c=p.chart||{};if(c.resistance)out.push({v:c.resistance,label:'Resistance'});if(c.support)out.push({v:c.support,label:'Support'});if(p.exitRule?.level&&!noExit)out.push({v:p.exitRule.level,label:'Exit level',c:'var(--dn)'});return out.map(x=>({...x,c:x.c==='var(--dn)'?tok('--dn'):x.c}))};
 function pickCard(p,sc,n){
   const key=sc.date+'_'+p.ticker,dec=S.decisions[key],tr=S.trades.find(t=>t.id===key),o=p.option||{};
+  if(hiddenKey(p.ticker)===key)return '<article class="card"><div class="ch"><div><div class="tk">'+esc(p.ticker)+'</div><div class="px num">'+esc(money(p.price,2))+' · '+esc(p.name||'')+'</div></div><div class="score" aria-label="Grade hidden until you lock yours">?<small>Rule of 10</small></div></div>'
+    +'<div class="tags"><span class="tag '+(p.direction==='put'?'put':'call')+'">'+(p.direction==='put'?'Put':'Call')+'</span>'+(p.earnings?'<span class="tag warn">'+esc(String(p.earnings).replace(/\s*\(.*$/,''))+'</span>':'')+'</div>'
+    +miniFor(p,'mini'+n,true)+'<div class="act"><button class="ghost" data-chart="'+esc(p.ticker)+'">Full chart: Williams %R, volume, MACD</button></div>'+callForm(key)+'<div style="height:14px"></div></article>';
   const sz=o.ask?sizeAtMax(o.ask,FR(p)):{contracts:0};
   let act='';
   const ord=S.orders.find(x=>x.scoutKey===key&&x.side==='buy');
@@ -815,11 +877,11 @@ function pickCard(p,sc,n){
   else{const blk=sz.contracts&&sc===S.scouts[0]?buyBlock(key):'';act='<div class="act"><button class="buy" data-take="'+esc(key)+'"'+(sz.contracts&&!blk?'':' disabled')+'>Buy'+(sz.contracts?' '+sz.contracts+' × '+esc(money(o.ask,2)):'')+'</button><button data-pass="'+esc(key)+'">Pass</button><button class="ghost" data-chart="'+esc(p.ticker)+'">Chart</button></div>'+(sz.contracts&&!blk?'':'<div class="small" style="padding:0 0 12px">'+esc(blk||sz.why||'No option picked')+'</div>')}
   return '<article class="card '+(dec?.decision==='take'?'taken':dec?.decision==='pass'?'passed':'')+'"><div class="ch"><div><div class="tk">'+esc(p.ticker)+'</div><div class="px num">'+esc(money(p.price,2))+' · '+esc(p.name||'')+'</div></div><div class="score">'+esc(p.score??'-')+'<small>Rule of 10</small></div></div>'
   +'<div class="tags"><span class="tag">'+esc(STORY[p.story]||p.story)+'</span><span class="tag '+(p.direction==='put'?'put':'call')+'">'+(p.direction==='put'?'Put':'Call')+'</span>'+(p.earnings?'<span class="tag warn">'+esc(p.earnings)+'</span>':'')+'</div>'
-  +miniFor(p,'mini'+n)
+  +versus(key,p)+miniFor(p,'mini'+n)
   +'<ul class="why">'+(p.why||[]).slice(0,4).map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>'
   +(p.scoreParts?.length?'<div class="plan small"><b>Score '+esc(p.score)+' by the rules:</b> 6 base, '+esc(p.scoreParts.join(', '))+'.'+(p.historyNote?' '+esc(p.historyNote)+'.':'')+'</div>':'')
   +(o.symbol?'<div class="opt"><div class="wide">'+esc(o.label||o.symbol)+'</div><div>Ask<b>'+esc(money(o.ask,2))+'</b></div><div>Spread<b>'+esc(Number(o.spreadPct??0).toFixed(1))+'%</b></div><div>Open int.<b>'+esc(Number(o.oi??0).toLocaleString())+'</b></div>'+'<div>Size<b>'+esc(sz.contracts?money(sz.cost):'-')+'</b></div></div>':'<div class="opt"><div class="wide">No option met the course rules</div></div>')
-  +'<div class="plan"><b>Exit plan:</b> '+esc(p.exit||'')+'</div>'+(p.entry?'<div class="plan small"><b>Entry:</b> '+esc(p.entry)+'</div>':'')+act+'</article>';
+  +'<div class="plan"><b>Exit plan:</b> '+esc(p.exit||'')+'</div>'+(trailNote(p.direction,p.story,!!p.exitRule?.putBook)?'<div class="plan small"><b>Know:</b> '+esc(trailNote(p.direction,p.story,!!p.exitRule?.putBook))+'</div>':'')+(p.entry?'<div class="plan small"><b>Entry:</b> '+esc(p.entry)+'</div>':'')+act+'</article>';
 }
 const cap=x=>{x=String(x??'');return x.charAt(0).toUpperCase()+x.slice(1)};
 function missCard(m){
@@ -843,17 +905,19 @@ function vScout(el){
   const sc=S.scouts[0];
   if(!sc){el.innerHTML=statusBar()+'<h1>Scout list</h1><p class="sub">Built from Ryan\'s watch list weeknights about an hour after the close.</p><div class="empty"><b>No list yet</b>The first scout list lands around 4:05 PM Central. Meanwhile, every chart is in the Watch list.</div><h2>Practice</h2>'+drillCard();return}
   const b=sc.bias||{};
-  const picks=(sc.picks||[]).slice().sort((a,b)=>(b.score||0)-(a.score||0));
-  el.innerHTML=statusBar()+'<h1>'+(picks.length?picks.length+' setup'+(picks.length>1?'s':'')+' for '+esc(fmtDate(sc.forSession)):'No trades for '+esc(fmtDate(sc.forSession)))+'</h1><p class="sub">'+esc(String(sc.summary||'').replace(/^No good trades today\.\s*/,''))+' <span class="mu">Scanned '+esc(fmtTime(sc.generatedAt))+'.</span></p>'
+  const anyHidden=(sc.picks||[]).some(p=>hiddenKey(p.ticker));
+  /* while a grade is hidden, the order must not rank them */
+  const picks=(sc.picks||[]).slice().sort((a,b)=>anyHidden?String(a.ticker).localeCompare(String(b.ticker)):(b.score||0)-(a.score||0));
+  el.innerHTML=statusBar()+'<h1>'+(picks.length?picks.length+' setup'+(picks.length>1?'s':'')+' for '+esc(fmtDate(sc.forSession)):'No trades for '+esc(fmtDate(sc.forSession)))+'</h1><p class="sub">'+esc(noGrades(sc.summary,sc).replace(/^No good trades today\.\s*/,''))+' <span class="mu">Scanned '+esc(fmtTime(sc.generatedAt))+'.</span></p>'
   +(sc.regime?.choppy?'<div class="note warn" style="margin-bottom:10px"><b>Choppy market.</b> '+esc(sc.regime.why)+'. The plan allows '+esc(sc.regime.maxOpen)+' open trade'+(sc.regime.maxOpen>1?'s':'')+' until it trends again.</div>':'')
   +'<div class="bias">'+['SPX','DJIA','COMP','NYA'].map(k=>{const x=b[k]||{};return '<div class="chip"><b class="'+(x.bias==='Bullish'?'up':x.bias==='Bearish'?'dn':'')+'">'+esc(x.bias||'-')+'</b>'+esc(x.label||k)+'</div>'}).join('')+'</div>'
   +(picks.length?picks.map((p,i)=>pickCard(p,sc,i)).join(''):'<div class="empty"><b>Sitting out is a position</b>Nothing passed every rule tonight.</div>')
   +(sc.practice?.length?'<h2>Taken on paper tonight</h2><p class="small" style="margin:-4px 0 8px">Every setup that fit a rule book, with or without a slot in the account. Each one counts toward that trade type\'s Ready for real money bar in the Log.</p>'
-    +sc.practice.map(r=>'<div class="row tap" data-chart="'+esc(r.ticker)+'"><div><div class="t">'+esc(r.ticker)+' <span class="tag '+(r.direction==='put'?'put':'call')+'">'+(r.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+esc(r.story)+'</span>'+(r.grade!=null?' <span class="tag">Grade '+esc(String(r.grade))+'</span>':'')+'</div><div class="m">'+esc(r.tracking?'Tracked only':r.taken?'Also on the Scout list for the account':'Paper only: '+(r.live||'no slot'))+'</div></div><div class="v mu">Paper</div></div>').join(''):'')
+    +sc.practice.map(r=>'<div class="row tap" data-chart="'+esc(r.ticker)+'"><div><div class="t">'+esc(r.ticker)+' <span class="tag '+(r.direction==='put'?'put':'call')+'">'+(r.direction==='put'?'Put':'Call')+'</span>'+(hiddenKey(r.ticker)?' <span class="tag mu">Your call first</span>':' <span class="tag">'+esc(r.story)+'</span>'+(r.grade!=null?' <span class="tag">Grade '+esc(String(r.grade))+'</span>':''))+'</div><div class="m">'+esc(hiddenKey(r.ticker)?'On the Scout list':r.tracking?'Tracked only':r.taken?'Also on the Scout list for the account':'Paper only: '+(r.live||'no slot'))+'</div></div><div class="v mu">Paper</div></div>').join(''):'')
   +(sc.closestMisses?.length||sc.watchOnly?.length||sc.nearMisses?.length?'<details class="study" style="margin-top:14px"><summary>For study: '+[sc.closestMisses?.length?sc.closestMisses.length+' near miss'+(sc.closestMisses.length>1?'es':''):'',sc.watchOnly?.length?sc.watchOnly.length+' watch-only':''].filter(Boolean).join(', ')+'</summary>':'')
-  +(sc.closestMisses?.length?'<h2>Closest misses</h2><p class="small" style="margin:-4px 0 8px">The '+(sc.closestMisses.length>1?sc.closestMisses.length+' setups':'setup')+' that came closest tonight without qualifying, and each rule that stopped '+(sc.closestMisses.length>1?'them':'it')+'. For study only: these can\'t be bought or sent to the order desk.</p>'+sc.closestMisses.slice(0,3).map(missCard).join(''):'')
+  +(sc.closestMisses?.length?'<h2>Closest misses</h2><p class="small" style="margin:-4px 0 8px">The '+(sc.closestMisses.length>1?sc.closestMisses.length+' setups':'setup')+' that came closest tonight without qualifying, and each rule that stopped '+(sc.closestMisses.length>1?'them':'it')+'. For study only: these can\'t be bought or sent to the order desk.</p>'+sc.closestMisses.filter(m=>!hiddenKey(m.ticker)).slice(0,3).map(missCard).join(''):'')
   +(sc.watchOnly?.length?'<h2>Watch only</h2><p class="small" style="margin:-4px 0 8px">From Ryan\'s Inner Circle calls: Trend Continuation B (tracked until you confirm his settings) and double tops and bottoms (chart flags only). Never traded.'+(sc.watchStats?.done?' Past signals: '+esc(sc.watchStats.worked)+' of '+esc(sc.watchStats.done)+' worked within 10 sessions.':'')+'</p>'
-    +sc.watchOnly.map(w=>'<div class="row tap" data-chart="'+esc(w.ticker)+'"><div><div class="t">'+esc(w.ticker)+' <span class="tag '+(w.direction==='put'?'put':'call')+'">'+(w.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+(w.story==='DTB'?(w.direction==='put'?'Double top':'Double bottom'):'TTC-B')+'</span></div><div class="m">'+esc((w.why||[]).join(' '))+(w.biasAgrees?'':' Against the index bias.')+'</div></div><div class="v mu">Watch</div></div>').join(''):'')
+    +sc.watchOnly.filter(w=>!hiddenKey(w.ticker)).map(w=>'<div class="row tap" data-chart="'+esc(w.ticker)+'"><div><div class="t">'+esc(w.ticker)+' <span class="tag '+(w.direction==='put'?'put':'call')+'">'+(w.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+(w.story==='DTB'?(w.direction==='put'?'Double top':'Double bottom'):'TTC-B')+'</span></div><div class="m">'+esc((w.why||[]).join(' '))+(w.biasAgrees?'':' Against the index bias.')+'</div></div><div class="v mu">Watch</div></div>').join(''):'')
   +(sc.nearMisses?.length?'<h2>On watch for tomorrow</h2><div class="note">'+sc.nearMisses.map(esc).join('\n')+'</div>':'')
   +(sc.closestMisses?.length||sc.watchOnly?.length||sc.nearMisses?.length?'</details>':'');
   if(!picks.length)el.insertAdjacentHTML('beforeend','<h2>Practice</h2>'+drillCard());
@@ -867,7 +931,7 @@ function vMarkets(el){
   el.innerHTML='<p class="sub">'+(m?esc('Ryan\'s '+(m.rows||[]).length+' charts, close of '+fmtDate(m.dataThrough)):'Charts appear after the nightly scan.')+'</p>'
   +'<div class="seg">'+[['all','All'],['sig','Setups ('+cnt('sig')+')'],['watch','Close ('+cnt('watch')+')']].map(([k,l])=>'<button data-filter="'+k+'" class="'+(S.filter===k?'on':'')+'">'+l+'</button>').join('')+'</div>'
   +'<input id="mq" placeholder="Search ticker" value="'+esc(S.q)+'" autocapitalize="characters" style="margin-bottom:8px">'
-  +(m?'<div class="scroll"><table><thead><tr><th>Symbol</th><th class="n">Last</th><th class="n">Chg</th><th>Story</th></tr></thead><tbody>'+rows.map(r=>'<tr class="tr" tabindex="0" data-chart="'+esc(r.t)+'"><td class="tkr">'+esc(r.t)+'</td><td class="n">'+esc(f2(r.last))+'</td><td class="n '+cls(r.chg)+'">'+esc(pct(r.chg,2))+'</td><td class="st"><span class="pill '+(/signal/.test(r.state)?'sig':/^Watch/.test(r.state)?'watch':'')+'">'+esc(/signal/.test(r.state)?r.state.split(';')[0].replace(' signal','')+' setup':/^Watch/.test(r.state)?'Trend Continuation, close':r.state==='Sideways'?'Channel':r.state)+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No market data yet</b>The first nightly scan fills this in.</div>')
+  +(m?'<div class="scroll"><table><thead><tr><th>Symbol</th><th class="n">Last</th><th class="n">Chg</th><th>Story</th></tr></thead><tbody>'+rows.map(r=>'<tr class="tr" tabindex="0" data-chart="'+esc(r.t)+'"><td class="tkr">'+esc(r.t)+'</td><td class="n">'+esc(f2(r.last))+'</td><td class="n '+cls(r.chg)+'">'+esc(pct(r.chg,2))+'</td><td class="st"><span class="pill '+(hiddenKey(r.t)?'':/signal/.test(r.state)?'sig':/^Watch/.test(r.state)?'watch':'')+'">'+esc(hiddenKey(r.t)?'Your call first':/signal/.test(r.state)?r.state.split(';')[0].replace(' signal','')+' setup':/^Watch/.test(r.state)?'Trend Continuation, close':r.state==='Sideways'?'Channel':r.state)+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No market data yet</b>The first nightly scan fills this in.</div>')
   +'<details style="margin-top:14px"><summary>Edit list · synced '+esc(fmtDate(wl.syncedAt)||'never')+'</summary><div class="wl">'+(wl.tickers||[]).map(t=>'<span class="'+((wl.flags||{})[t]?'flag':'')+(S.rmArm===t?' arm':'')+'">'+esc(t)+'<button data-rm="'+esc(t)+'" aria-label="'+(S.rmArm===t?'Confirm remove ':'Remove ')+esc(t)+'">'+(S.rmArm===t?'Remove?':'✕')+'</button></span>').join('')+'</div>'
   +'<form id="addf" style="display:flex;gap:8px;margin-top:8px"><input id="addt" placeholder="Add ticker" autocapitalize="characters" maxlength="8"><button class="pri" type="submit">Add</button></form>'
   +((wl.changes||[]).length?'<p class="small" style="margin-top:12px">'+wl.changes.slice(-6).reverse().map(c=>esc(fmtDate(c.date)+': '+[(c.added||[]).length?'added '+c.added.join(', '):'',(c.removed||[]).length?'removed '+c.removed.join(', '):''].filter(Boolean).join(', ')+' ('+(c.by||'')+')')).join('<br>')+'</p>':'')+'</details>';
@@ -886,26 +950,26 @@ function vChart(el,t){
   const row=(S.market?.rows||[]).find(r=>r.t===t);const pick=S.scouts[0]?.picks?.find(p=>p.ticker===t);
   const tr=S.trades.filter(x=>x.ticker===t&&(x.status==='open'||x.status==='closed'));
   const d=S.charts[t];const openTr=tr.find(x=>x.status==='open');const plan=openTr?planOf(openTr):pick?planOf(pick):null;
-  const blind=!!S.detail?.blind,fromDrill=S.detail?.from==='drill';
+  const hide=hiddenKey(t),blind=!!S.detail?.blind||!!hide,fromDrill=S.detail?.from==='drill';
   if(blind){if(!S.story||S.storyFor!==t+'#b'){S.story='TC';S.storyFor=t+'#b'}}
   else if(!S.story||S.storyFor!==t){S.story=storyOf(t,d);S.storyFor=t}
   const story=S.story;
   el.innerHTML='<div class="back"><button class="ghost" data-back>← '+(fromDrill?'Drill':'Back')+'</button></div>'
   +'<div class="qhead"><div><div style="font-size:24px;font-weight:700">'+esc(t)+'</div><div class="small">'+esc(d?.name||'')+'</div></div><div style="text-align:right"><div class="big">'+esc(row?f2(row.last):'')+'</div><div class="'+cls(row?.chg)+'">'+(row?esc(pct(row.chg,2)):'')+'</div></div></div>'
-  +(blind?'<div class="note" style="margin-top:12px"><b>Drill mode.</b> Scout Desk\'s read is hidden. The buttons below only switch the lower pane: Williams %R, volume, or MACD.</div>':'')
+  +(blind?'<div class="note" style="margin-top:12px"><b>'+(hide?'Your call first.':'Drill mode.')+'</b> Scout Desk\'s read is hidden. The buttons below only switch the lower pane: Williams %R, volume, or MACD.</div>':'')
   +'<div class="seg" style="margin-top:12px">'+['TC','CB','TR'].map(k=>'<button data-story="'+k+'" class="'+(story===k?'on':'')+'">'+({TC:'Continuation',CB:'Breakout',TR:'Reversal'})[k]+'</button>').join('')+'</div>'
   +'<div class="read" id="rd"></div>'
   +'<div class="chart" id="cbox">'+(d?'':'<div class="empty" style="margin:16px">Loading chart…</div>')+'</div>'
   +'<div class="rng">'+[[60,'3M'],[90,'4M'],[130,'6M']].map(([n,l])=>'<button class="'+(S.range===n?'on':'')+'" data-range="'+n+'">'+l+'</button>').join('')+'</div>'
   +(()=>{const ix=row?.idx;if(!ix)return '';const b=(S.market?.indexes||[]).find(x=>x.k===ix)?.bias||S.scouts[0]?.bias?.[ix]?.bias||'';return '<p class="small" style="margin-top:8px">Bias from the '+esc(IDX_LABEL[ix])+(b?': <b class="'+(b==='Bullish'?'up':b==='Bearish'?'dn':'')+'">'+esc(b)+'</b>':'')+'</p>'})()
   +(()=>{if(!d||blind)return '';const I=indicators(d);const N=d.c.length;for(let i=N-1;i>=N-3;i--){const k=tomAt(d,I,i);if(k)return '<div class="note'+(k==='TT'?' warn':'')+'" style="margin-top:10px"><b>'+TOM[k]+' on '+esc(fmtDate(d.t[i]))+'.</b> '+esc(TOM_WHY[k])+'</div>'}return ''})()
-  +(blind?'<div class="drillgo"><p class="small">Made your call on the trend, the story, the side and the levels?</p><button class="pri" data-reveal>Show Scout Desk\'s read</button></div>':(openTr?planHtml(openTr,'Your trade plan'):pick?planHtml(pick,'Entry and exit plan'):'')
+  +(hide?callForm(hide):blind?'<div class="drillgo"><p class="small">Made your call on the trend, the story, the side and the levels?</p><button class="pri" data-reveal>Show Scout Desk\'s read</button></div>':(pick&&S.scouts[0]?versus(S.scouts[0].date+'_'+t,pick):'')+(openTr?planHtml(openTr,'Your trade plan'):pick?planHtml(pick,'Entry and exit plan'):'')
   +'<div id="ckbox">'+(d?checksHtml(story,d):'')+'</div>')
   +(blind?'':pick&&S.scouts[0]&&S.decisions[S.scouts[0].date+'_'+t]?'<p class="small" style="margin-top:12px">You already decided on this pick. See it on Scout.</p>':pick&&S.scouts[0]?'<div class="act" style="padding:12px 0 0"><button class="buy" data-take="'+esc(S.scouts[0].date+'_'+t)+'">Buy '+esc(pick.direction)+' · scout pick</button></div>':'<p class="small" style="margin-top:12px">Buying is only open for stocks on tonight\'s scout list.</p>')
   +(pick&&!blind?'<h2>On the scout list</h2><div class="note">Score '+esc(pick.score)+'. '+esc((pick.why||[]).slice(0,3).join(' '))+'</div>':'')
   +(tr.length?'<h2>Your trades</h2>'+tr.map(x=>'<div class="row tap" data-trade="'+esc(x.id)+'"><div><div class="t">'+esc(x.label||x.optionSymbol)+'</div><div class="m">'+esc(fmtDate(x.entryDate))+(x.exitDate?' to '+esc(fmtDate(x.exitDate)):' · open')+'</div></div><div class="v '+cls(x.pnl??0)+'">'+(x.status==='closed'?esc(money(x.pnl)):'Open')+'</div></div>').join(''):'');
   const markers=[];for(const x of tr){if(x.entryDate)markers.push({date:x.entryDate,label:'In',c:tok('--up')});if(x.exitDate)markers.push({date:x.exitDate,label:'Out',c:tok('--dn'),dir:'down'})}
-  const go=dd=>{const b=$('#cbox');if(b)mountChart(b,dd,{title:t,range:S.range,markers,story,plan:blind?null:plan,levels:pick&&!blind?lvls(pick,1):[]},$('#rd'))};
+  const go=dd=>{const b=$('#cbox');if(b)mountChart(b,hide?{...dd,channel:null}:dd,{title:t,range:S.range,markers,story,plan:blind?null:plan,levels:pick&&!blind?lvls(pick,1):[]},$('#rd'))};
   if(d)go(d);else loadChart(t).then(x=>{if(S.detail?.t!==t)return;if(!x){$('#cbox').innerHTML='<div class="empty" style="margin:16px">No chart saved for '+esc(t)+' yet.</div>';return}S.story=null;render()}).catch(e=>{$('#cbox').innerHTML='<div class="empty" style="margin:16px">Could not load ('+esc(e?.code||'error')+')</div>'});
 }
 
@@ -984,11 +1048,11 @@ function vTrade(el,id){
 const EXIT_TAGS=['Followed my plan','Broke my plan','Manual exit','Stop too tight','Stop too loose','Exited too early','Held too long','Gave back gains','Earnings','Spread widened','Market turned'];
 function exitDebriefHtml(t){
   const x=t.exitDebrief;
-  if(x&&!S.drafts['edit_'+t.id])return '<h2>Exit debrief</h2><div class="note">'+(x.tags?.length?'<b>'+esc(x.tags.join(' · '))+'</b>\n':'')+esc(x.text||'')+(x.note?'\n\nMy note: '+esc(x.note):'')+'</div>'
-    +'<div style="display:flex;gap:8px;align-items:center;margin-top:8px">'+(x.auto&&!x.confirmed?'<button class="pri sm" data-confirm-exit="'+esc(t.id)+'">Looks right</button>':'<span class="small ok">'+(x.auto?'Confirmed':'')+'</span>')+'<button class="ghost sm" data-edit-exit="'+esc(t.id)+'">Add a note or change tags</button></div>';
+  if(x&&!S.drafts['edit_'+t.id]&&!(x.auto&&!x.confirmed))return '<h2>Exit debrief</h2><div class="note">'+(x.tags?.length?'<b>'+esc(x.tags.join(' · '))+'</b>\n':'')+esc(x.text||'')+(x.note?'\n\nMy note: '+esc(x.note):'')+'</div>'
+    +'<div style="display:flex;gap:8px;align-items:center;margin-top:8px">'+'<span class="small ok">'+(x.auto?'Confirmed':'')+'</span>'+'<button class="ghost sm" data-edit-exit="'+esc(t.id)+'">Add a note or change tags</button></div>';
   const sel=new Set(S.drafts['xt_'+t.id]||x?.tags||[]);const all=[...new Set([...(x?.tags||[]),...EXIT_TAGS])];
   return '<h2>Exit debrief</h2>'+(x?.auto?'<div class="note" style="margin-bottom:8px">'+esc(x.text||'')+'</div>':'')+'<p class="small">Tap what fits. Tags drive the reviews.</p><div class="tags" style="margin:8px 0;padding:0">'+all.map(g=>'<button type="button" class="sm '+(sel.has(g)?'pri':'ghost')+'" data-xtag="'+esc(g)+'" data-tid="'+esc(t.id)+'">'+esc(g)+'</button>').join('')+'</div>'
-   +'<form id="xdf" data-id="'+esc(t.id)+'"><textarea id="xdt" rows="3" data-draft="xd_'+esc(t.id)+'" placeholder="Optional: anything only you know">'+esc(S.drafts['xd_'+t.id]??(x?.auto?x?.note:x?.text)??'')+'</textarea><div class="act" style="padding:10px 0"><button class="pri sm" type="submit">Save exit debrief</button></div></form>';
+   +'<form id="xdf" data-id="'+esc(t.id)+'"><textarea id="xdt" rows="3" data-draft="xd_'+esc(t.id)+'" placeholder="'+(x?.auto?'Your lesson: what would you repeat or change?':'Optional: anything only you know')+'" aria-label="Your note on this exit">'+esc(S.drafts['xd_'+t.id]??(x?.auto?x?.note:x?.text)??'')+'</textarea><div class="act" style="padding:10px 0"><button class="pri sm" type="submit">'+(x?.auto?'Save my lesson':'Save exit debrief')+'</button></div></form>';
 }
 
 /* ---------- orders ---------- */
@@ -1021,7 +1085,7 @@ function buyBlock(key){
 function ticketFromPick(key){
   const sc=S.scouts[0];if(!sc||!key.startsWith(sc.date+'_')){toast('Only picks on the latest scout list can be bought.');return null}
   {const why=buyBlock(key);if(why){toast(why);return null}}
-  const p=sc.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return null;const o=p.option||{};const maxPx=maxFor(o.ask);const mx=sizeAtMax(o.ask,FR(p)).contracts;if(!mx){toast(sizeFor(maxPx,FR(p)).why);return null}
+  const p=sc.picks.find(x=>sc.date+'_'+x.ticker===key);if(!p)return null;if(hiddenKey(p.ticker)===key){toast('Lock in your Story and grade first.');return null}const o=p.option||{};const maxPx=maxFor(o.ask);const mx=sizeAtMax(o.ask,FR(p)).contracts;if(!mx){toast(sizeFor(maxPx,FR(p)).why);return null}
   const draft='';
   return {side:'buy',debrief:draft,ticker:p.ticker,direction:p.direction,story:p.story,score:p.score,optionSymbol:o.symbol,label:o.label,expiry:o.expiry,strike:o.strike,thirtyDayExit:o.thirtyDayExit,ask:o.ask,bid:o.bid,contracts:mx,max:mx,sizeFrac:FR(p),type:'limit',limit:maxPx,confirmMove:true,exitPlan:p.exit||'',exitRule:p.exitRule||null,scoutKey:key,onPlan:true,step:'edit'};
 }
@@ -1052,9 +1116,9 @@ function vTicket(el){
     checks.splice(2,0,[busy<1,'One new trade per day',busy<1?'No other entry today':(nToday?'You already entered a trade today':'You have a buy order working')+'. Spread entries out.']);
     checks.push([true,'Entry debrief','Written for you at the fill from the setup, option, fill and entry rule'])}
   if(k.step==='confirm'){
-    el.innerHTML='<div class="back"><button class="ghost" data-ticket-edit>← Edit</button></div><h1>'+(buy?'Approve order':'Confirm order')+'</h1><p class="sub">'+(buy?'Your tap is the approval. The order desk sends it to Alpaca\'s paper exchange as a limit order, exactly as it would with real money, once the entry rule confirms. No real money moves.':'Sent to Alpaca\'s paper exchange at the next hourly check. No real money moves.')+'</p>'
+    el.innerHTML='<div class="back"><button class="ghost" data-ticket-edit>← Edit</button></div><h1>'+(buy?'Approve order':'Confirm order')+'</h1><p class="sub">'+(buy?(S.config?.broker?.mode==='live'?'LIVE account: this order uses real money. Your tap is the approval.':'Your tap is the approval. The order desk sends it to Alpaca\'s paper exchange as a limit order, exactly as it would with real money, once the entry rule confirms. No real money moves.'):(S.config?.broker?.mode==='live'?'LIVE account: this sells with real money.':'Sent to Alpaca\'s paper exchange at the next hourly check. No real money moves.'))+'</p>'
     +'<div class="ck"><div class="ckh"><span><b>'+esc(title)+'</b></span><span>'+esc(k.direction==='put'?'Put':'Call')+'</span></div>'
-    +[['Contract',k.label||'Course pick: chosen at fill by the 30-day rule, ITM/ATM, open interest 100+, spread 8% or less'],['Quantity',n?n+' contract'+(n>1?'s':''):'Auto: as many as fit '+money(Math.min(a.target*FR(k),a.room))],['Order',buy?'Limit at the ask, never above '+money(k.limit,2)+' a contract':(k.type==='limit'?'Limit '+money(k.limit,2):'Market, at the bid')],['Estimated '+(buy?'cost':'proceeds'),est?money(est)+(n?(buy?' incl. ':' after ')+money(fees,2)+' commission':''):'Set at fill'],...(buy?[['Exit plan',k.exitPlan||'']]:[])].map(([l,v])=>'<div><span></span><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>'
+    +[['Contract',k.label||'Course pick: chosen at fill by the 30-day rule, ITM/ATM, open interest 100+, spread 8% or less'],['Quantity',n?n+' contract'+(n>1?'s':''):'Auto: as many as fit '+money(Math.min(a.target*FR(k),a.room))],['Order',buy?'Limit at the ask, never above '+money(k.limit,2)+' a contract':(k.type==='limit'?'Limit '+money(k.limit,2):'Market, at the bid')],['Estimated '+(buy?'cost':'proceeds'),est?money(est)+(n?(buy?' incl. ':' after ')+money(fees,2)+' commission':''):'Set at fill'],...(buy?[['Exit plan',k.exitPlan||''],...(trailNote(k.direction,k.story,!!k.exitRule?.putBook)?[['Know',trailNote(k.direction,k.story,!!k.exitRule?.putBook)]]:[])]:[])].map(([l,v])=>'<div><span></span><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>'
     +(buy?'<h2>Entry plan on the chart</h2><div class="chart snap" id="tkchart"></div><p class="small">This picture is saved to your journal when you approve.</p>':'')
     +'<h2>Rule check</h2><div class="ck">'+checks.map(([ok,l,v])=>'<div><span class="'+(ok?'ok':'no')+'">'+(ok?'✓':'!')+'</span><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>'
     +(checks.every(c=>c[0])?'<div class="act" style="padding:14px 0"><button class="'+(buy?'buy':'sell')+'" data-ticket-place>'+(buy?'Approve order':'Place sell order')+'</button></div>':'<div class="note warn" style="margin-top:12px"><b>This order breaks the plan, so it can\'t be placed.</b> '+esc(checks.filter(c=>!c[0]).map(c=>c[1]+': '+c[2]).join(' '))+'</div>')
@@ -1145,7 +1209,7 @@ function practiceHtml(){
    +(side.length?'<h2>Side tests</h2><p class="small" style="margin:-4px 0 8px">Ideas that helped only in the backtest\'s tuning years, tracked on the same trades. Not in the rules.</p><div class="scroll"><table><thead><tr><th>Test</th><th class="n">Trades</th><th class="n">Rules avg</th><th class="n">Test avg</th><th class="n">Winners hurt</th></tr></thead><tbody>'
      +side.map(x=>'<tr><td>'+esc(x.name)+(x.book?'<div class="small mu">'+esc(x.book)+'</div>':'')+'</td><td class="n">'+x.n+'</td><td class="n">'+pc(x.baseAvg)+'</td><td class="n">'+pc(x.testAvg)+'</td><td class="n">'+x.winnersHurt+'</td></tr>').join('')+'</tbody></table></div>':'')
    +'<details class="study" style="margin-top:10px"><summary>Latest '+Math.min(12,recs.length)+' of '+recs.length+' practice setups</summary>'
-   +recs.slice(0,12).map(r=>'<div class="row tap" data-chart="'+esc(r.ticker)+'"><div><div class="t">'+esc(r.ticker)+' <span class="tag '+(r.direction==='put'?'put':'call')+'">'+(r.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+esc(r.story)+'</span>'+(r.grade!=null?' <span class="tag">Grade '+esc(String(r.grade))+'</span>':'')+' <span class="mu" style="font-weight:500">· '+esc(r.signalDate||'')+'</span></div><div class="m">'+(r.book?esc(r.book)+' · ':'')+esc(live(r))+(r.results?.base?.why&&r.status==='closed'?' · '+esc(r.results.base.why):'')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="v">'+res(r)+'</div></div>').join('')+'</details>';
+   +recs.slice(0,12).map(r=>'<div class="row tap" data-chart="'+esc(r.ticker)+'"><div><div class="t">'+esc(r.ticker)+' <span class="tag '+(r.direction==='put'?'put':'call')+'">'+(r.direction==='put'?'Put':'Call')+'</span> <span class="tag">'+esc(hiddenKey(r.ticker)&&r.signalDate===S.scouts[0]?.date?'Your call first':r.story)+'</span>'+(r.grade!=null&&!(hiddenKey(r.ticker)&&r.signalDate===S.scouts[0]?.date)?' <span class="tag">Grade '+esc(String(r.grade))+'</span>':'')+' <span class="mu" style="font-weight:500">· '+esc(r.signalDate||'')+'</span></div><div class="m">'+(r.book?esc(r.book)+' · ':'')+esc(live(r))+(r.results?.base?.why&&r.status==='closed'?' · '+esc(r.results.base.why):'')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="v">'+res(r)+'</div></div>').join('')+'</details>';
 }
 /* Ready for real money, per trade type (2026-12-16): each style, direction and Rule of 10 grade earns its own go-live from
    the paper book, which takes every setup that fits the rules. The nightly scan works it out (practice/log.readiness). */
@@ -1237,7 +1301,7 @@ function reviewInfo(key){
     numbers:{...nums,best:st.best?.id,worst:st.worst?.id},trades:S.trades.filter(t=>inP(t.entryDate)||inP(t.exitDate)||(t.status==='open'&&t.entryDate<=b)).map(tr),
     passes:Object.entries(S.decisions).filter(([k,d])=>d.decision==='pass'&&inP(k.slice(0,10))).map(([k,d])=>({pick:k,reason:d.reason||''})),
     weeklyDebriefs:weekly?undefined:Object.entries(S.reviews).filter(([k,x])=>/-W\d\d$/.test(k)&&x.answers&&weekRange(k)[0]>=a&&weekRange(k)[0]<=b).map(([k,x])=>({week:k,answers:x.answers,claudeNotes:x.claudeNotes})),
-    scoutLists:S.scouts.filter(x=>inP(x.date)).map(x=>({date:x.date,summary:x.summary,picks:(x.picks||[]).map(p=>p.ticker+' '+p.story+' '+p.direction+' '+p.score),regime:x.regime})),
+    scoutLists:S.scouts.filter(x=>inP(x.date)).map(x=>({date:x.date,summary:noGrades(x.summary,x),picks:(x.picks||[]).map(p=>hiddenKey(p.ticker)===x.date+'_'+p.ticker?p.ticker+' '+p.direction:p.ticker+' '+p.story+' '+p.direction+' '+p.score),regime:x.regime})),
     activePlanChanges:S.proposals.filter(x=>x.status==='approved').map(x=>({title:x.title,change:x.change}))}}
 function reviewKeys(kind){const today=etToday();const keys=new Set();
   if(kind==='week'){keys.add(isoWeek(today));for(const t of S.trades){if(t.entryDate)keys.add(isoWeek(t.entryDate));if(t.exitDate)keys.add(isoWeek(t.exitDate))}for(const k of Object.keys(S.reviews))if(/-W\d\d$/.test(k))keys.add(k);return [...keys].sort().reverse()}
@@ -1254,20 +1318,28 @@ function foldersHtml(){
 }
 function vFolder(el,kind){
   const f=FOLDERS.find(x=>x[0]===kind);const keys=reviewKeys(kind);
-  el.innerHTML='<div class="back"><button class="ghost" data-back>← Back</button></div><h1>'+esc(f[1])+'</h1><p class="sub">'+esc(f[2])+' from your trades and debriefs. Open one to read it, confirm it in one tap, or talk it through with Claude.</p>'
+  el.innerHTML='<div class="back"><button class="ghost" data-back>← Back</button></div><h1>'+esc(f[1])+'</h1><p class="sub">'+esc(f[2])+' from your trades and debriefs. Open one to read it, write your own answers, or talk it through with Claude.</p>'
   +keys.map(k=>{const st=kind==='week'?weekStats(k):periodStats(k);const [s1,c]=RSTATE[reviewState(k)];const n=kind==='week'?st.closed.length:st.n;const w=st.w;
     return '<div class="row tap" data-'+(kind==='week'?'week':'period')+'="'+esc(k)+'"><div><div class="t">'+esc(kind==='week'?'Week of '+fmtDate(st.a):periodLabel(k))+'</div><div class="m">'+n+' closed'+(n?' · '+w+' won · '+esc(money(st.pnl)):'')+'</div></div><div class="v '+c+'">'+esc(s1)+'</div></div>'}).join('');
 }
 function answersHtml(key,Q){
   const r=S.reviews[key]||{};const st=reviewState(key);const src=r.answers||r.draftAnswers||{};
+  const mine=r.answers||{},draft=r.draftAnswers||{};const theirs=k=>draft[k]&&draft[k]!==mine[k]?'<p class="small" style="margin:6px 0 0"><b>Scout Desk\'s take:</b> '+esc(draft[k])+'</p>':'';
   const body=(st==='open'||st==='waiting')&&!r.draftAnswers&&!r.answers?'<div class="empty"><b>'+(st==='open'?'Still in progress':'Being drafted')+'</b>'+(st==='open'?'Claude drafts this from your trades and debriefs when the period ends. You can write your answers any time.':'The next nightly run drafts it from your trades and debriefs.')+'</div>'
-    :Q.map(([k,q])=>'<h2>'+esc(q)+'</h2><div class="note">'+(src[k]?esc(src[k]):'<span class="mu">No answer yet.</span>')+'</div>').join('');
-  const act=st==='ready'?'<div class="note" style="margin-top:12px"><b>Drafted for you from your trades and debriefs.</b> If it reads right, confirm it. To add what only you know, edit the answers.</div><div class="act" style="padding:14px 0 0"><button class="pri" data-confirm-review="'+esc(key)+'">Looks right, confirm</button><button class="ghost" data-redit="'+esc(key)+'">Edit answers</button></div>'
+    :Q.map(([k,q])=>'<h2>'+esc(q)+'</h2><div class="note">'+(mine[k]?esc(mine[k]):'<span class="mu">Not written yet.</span>')+'</div>'+theirs(k)).join('');
+  const act=st==='ready'?'<div class="note" style="margin-top:12px"><b>Scout Desk has drafted its take.</b> Write yours to finish this review. Both are kept.</div><div class="act" style="padding:14px 0 0"><button class="pri" data-redit="'+esc(key)+'">Write my answers</button></div>'
     :st==='done'?'<p class="small" style="margin-top:12px">Confirmed '+esc(fmtTime(r.savedAt||r.confirmedAt))+(r.viaChat?' with Claude':'')+'.</p><div class="act" style="padding:4px 0 0"><button class="ghost" data-redit="'+esc(key)+'">Edit answers</button></div>'
     :'<div class="act" style="padding:14px 0 0"><button class="ghost" data-redit="'+esc(key)+'">Write my answers</button></div>';
-  if(S.open==='r_'+key){const wk=/-W\d\d$/.test(key);return '<h2>The review</h2><form id="'+(wk?'wkf':'pdf')+'" data-'+(wk?'wk':'key')+'="'+esc(key)+'">'+Q.map(([k,q])=>'<label class="fld">'+esc(q)+'</label><textarea class="big" name="'+k+'">'+esc(src[k]||'')+'</textarea>').join('')+'<div class="inl"><button class="pri" type="submit">Save answers</button><button type="button" class="ghost" data-cancel>Cancel</button></div></form>'}
+  if(S.open==='r_'+key){const wk=/-W\d\d$/.test(key);const need=mustWrite(wk);return '<h2>The review</h2><form id="'+(wk?'wkf':'pdf')+'" data-'+(wk?'wk':'key')+'="'+esc(key)+'">'+Q.map(([k,q])=>{const id='rv_'+key+'_'+k;return '<label class="fld">'+esc(q)+(need.includes(k)?' <span class="mu">(needed)</span>':'')+'</label>'+theirs(k)+'<textarea class="big" name="'+k+'" data-draft="'+esc(id)+'" placeholder="Your own words">'+esc(S.drafts[id]??mine[k]??'')+'</textarea>'}).join('')+'<div class="inl"><button class="pri" type="submit">Save answers</button><button type="button" class="ghost" data-cancel>Cancel</button></div></form>'}
   return '<h2>The review</h2>'+body+act;
 }
+/* the lesson and the goal have to be yours: not blank, and not the draft pasted back */
+const mustWrite=wk=>wk?['wrong','next']:['change','goal'];
+function ownWords(key,answers,wk){const d=S.reviews[key]?.draftAnswers||{};const flat=x=>String(x||'').replace(/\s+/g,' ').trim().toLowerCase();
+  if(mustWrite(wk).some(k=>!flat(answers[k]))){toast('Write the '+(wk?'two':'change and goal')+' answers marked needed, in your own words.');return false}
+  if(mustWrite(wk).some(k=>flat(answers[k])===flat(d[k]))){toast('That is Scout Desk\'s draft. Say it your way.');return false}
+  return true}
+
 function vPeriod(el,key){
   const st=periodStats(key);const r=S.reviews[key]||{};const ans=r.answers||{};const kind=/-Q/.test(key)?'Quarterly':/^\d{4}$/.test(key)?'Yearly':'Monthly';
   el.innerHTML='<div class="back"><button class="ghost" data-folder="'+(kind==='Quarterly'?'quarter':kind==='Yearly'?'year':'month')+'">← '+kind+' reviews</button></div><h1>'+kind+' review · '+esc(periodLabel(key))+'</h1><p class="sub">'+esc(fmtDate(st.a))+' to '+esc(fmtDate(st.b))+'. Built from your trades and '+st.weeks+' weekly debrief'+(st.weeks===1?'':'s')+'. Review it like a business owner: results, discipline, and what changes.</p>'
@@ -1605,7 +1677,7 @@ function vLogf(el,path){
     if(!S.allScouts){if(!S.scoutLoad){S.scoutLoad=1;S.db?.collection('scouts').orderBy('date','desc').limit(400).get().then(q=>{S.allScouts=q.docs.map(d=>({id:d.id,...d.data()}));render()}).catch(()=>{S.allScouts=S.scouts.slice();render()})}body='<div class="empty"><b>Opening the files</b>One moment…</div>'}
     else if(path.length<3)body=folderRows(S.allScouts,s=>s.date,path,'Lists');
     else if(path.length===3)body=S.allScouts.filter(s=>inMonth(s.date,path[2])).map(s=>{const ps=s.picks||[];return '<div class="row tap" data-logf="'+esc([...path,s.id].join('/'))+'"><div><div class="t">For '+esc(fmtDate(s.forSession||s.date))+'</div><div class="m">'+(ps.length?esc(ps.map(p=>p.ticker).join(', ')):'No good trades')+'</div></div><div class="v mu">›</div></div>'}).join('');
-    else{const s=S.allScouts.find(x=>x.id===path[3]);body=s?'<p class="sub">'+esc(s.summary||'')+'</p>'+((s.picks||[]).map(p=>{const d=S.decisions[s.date+'_'+p.ticker];return '<div class="row tap" data-chart="'+esc(p.ticker)+'"><div><div class="t">'+esc(p.ticker)+' '+esc(p.direction)+'</div><div class="m">'+esc(STORY[p.story]||'')+' · score '+esc(p.score)+(d?.reason?' · '+esc(d.reason):'')+'</div></div><div class="v">'+esc(({take:'Taken',pass:'Passed'})[d?.decision]||'Not decided')+'</div></div>'}).join('')||'<div class="empty"><b>No setups that night</b>Sitting out is a position.</div>')+(s.closestMisses?.length?'<h2>Closest misses</h2>'+s.closestMisses.map(m=>'<div class="row"><div><div class="t">'+esc(m.ticker)+'</div><div class="m">'+esc(m.lesson||'')+'</div></div></div>').join(''):''):'<div class="empty"><b>Not found</b></div>'}}
+    else{const s=S.allScouts.find(x=>x.id===path[3]);body=s?'<p class="sub">'+esc(noGrades(s.summary,s))+'</p>'+((s.picks||[]).map(p=>{const d=S.decisions[s.date+'_'+p.ticker];return '<div class="row tap" data-chart="'+esc(p.ticker)+'"><div><div class="t">'+esc(p.ticker)+' '+esc(p.direction)+'</div><div class="m">'+(hiddenKey(p.ticker)===s.date+'_'+p.ticker?'Your call first':esc(STORY[p.story]||'')+' · score '+esc(p.score))+(d?.reason?' · '+esc(d.reason):'')+'</div></div><div class="v">'+esc(({take:'Taken',pass:'Passed'})[d?.decision]||'Not decided')+'</div></div>'}).join('')||'<div class="empty"><b>No setups that night</b>Sitting out is a position.</div>')+(s.closestMisses?.length?'<h2>Closest misses</h2>'+s.closestMisses.map(m=>'<div class="row"><div><div class="t">'+esc(m.ticker)+'</div><div class="m">'+esc(m.lesson||'')+'</div></div></div>').join(''):''):'<div class="empty"><b>Not found</b></div>'}}
   else if(kind==='ready')body=readinessHtml(stats()).replace('<h2>Ready for real money</h2>','')+practiceHtml();
   else if(kind==='reviews')body=foldersHtml().replace('<h2>Reviews</h2>','');
   else if(kind==='perf'){const st=stats();body=st.n?'<h2>Equity curve</h2><div class="curve" id="curve"></div><h2>By setup</h2><div class="scroll"><table><thead><tr><th>Setup</th><th class="n">Trades</th><th class="n">Win %</th><th class="n">Avg ROI</th><th class="n">P/L</th></tr></thead><tbody>'+Object.entries(st.by).map(([k,b])=>'<tr><td>'+esc(STORY[k]||k)+'</td><td class="n">'+b.n+'</td><td class="n">'+(b.w/b.n*100).toFixed(0)+'%</td><td class="n">'+esc(pct(b.roi/b.n))+'</td><td class="n '+cls(b.pnl)+'">'+esc(money(b.pnl))+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No closed trades yet</b>The equity curve and results by setup start with your first closed trade.</div>';
@@ -1637,7 +1709,7 @@ async function plannerClick(d,b){
   if(d.redit){S.open='r_'+d.redit;render();return true}
   if('ghcopy' in d){try{await navigator.clipboard.writeText(ghToken());toast('Key copied. Paste it in the home screen app.')}catch(e){toast('Copy didn\'t work here. Make a new key instead.')}return true}
   if('ghpaste' in d){try{const t=(await navigator.clipboard.readText()).trim();const i=$('#tokin');if(i)i.value=t;toast(t?'Pasted. Tap Connect.':'Clipboard is empty')}catch(e){toast('Tap the box and paste instead.')}return true}
-  if('ghrefresh' in d){await S.db.refresh();toast('Up to date');return true}
+  if('ghrefresh' in d){const ok=await S.db.refresh(true);toast(ok?'Up to date':'Could not reach GitHub. Showing the last saved copy.');return true}
   if('ghout' in d){if(S.arm!=='ghout'){S.arm='ghout';render();return true}try{localStorage.removeItem(GH.key);localStorage.removeItem(CACHE_KEY)}catch(e){}location.reload();return true}
   return false;
 }
@@ -1689,10 +1761,12 @@ document.addEventListener('click',async e=>{
   {const zi=e.target.closest('img[data-zimg]');if(zi){openImageViewer(zi.src,zi.dataset.zimg);return}}
   const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
   if('zoom' in d){b.parentElement?._zoom?.();return}
-  if(!S.db&&!('ghout' in d)&&(d.rtick||d.planOk||d.planNo||d.planOff||d.interview||d.take||d.sell||d.pass||d.pass2||d.undo||d.cancelOrder||d.raiseOrder||'ticketPlace' in d)){toast('Still connecting. Try again in a moment.');return}
+  if(!S.db&&!('ghout' in d)&&(d.lock||d.rtick||d.planOk||d.planNo||d.planOff||d.interview||d.take||d.sell||d.pass||d.pass2||d.undo||d.cancelOrder||d.raiseOrder||'ticketPlace' in d)){toast('Still connecting. Try again in a moment.');return}
   try{
     if(await plannerClick(d,b)){}
     else if('drill' in d){S.drill=pickDrill(d.drill||null);openDetail({type:'drill'})}
+    else if(d.cstory||d.cgrade){const box=b.closest('[data-call]');const k=box.dataset.call;const f=d.cstory?'cstory':'cgrade';S.drafts['call_'+(d.cstory?'story_':'grade_')+k]=d[f];box.querySelectorAll('[data-'+f+']').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})}
+    else if(d.lock){b.disabled=true;await lockCall(d.lock);b.disabled=false}
     else if('reveal' in d){S.detail={...S.detail,blind:false};S.story=null;render()}
     else if(d.take){S.ticket=ticketFromPick(d.take);if(S.ticket)openDetail({type:'ticket'})}
     else if(d.sell){S.ticket=ticketFromTrade(d.sell);if(S.ticket)openDetail({type:'ticket'})}
@@ -1702,11 +1776,9 @@ document.addEventListener('click',async e=>{
     else if('ticketPlace' in d){b.disabled=true;try{await placeTicket()}finally{if(b.isConnected)b.disabled=false}}
     else if(d.xtag){const k='xt_'+d.tid;const t=S.trades.find(x=>x.id===d.tid);const cur=new Set(S.drafts[k]||t?.exitDebrief?.tags||[]);cur.has(d.xtag)?cur.delete(d.xtag):cur.add(d.xtag);S.drafts[k]=[...cur];const ta=$('#xdt');if(ta)S.drafts['xd_'+d.tid]=ta.value;render()}
     else if(d.editExit){S.drafts['edit_'+d.editExit]=true;render()}
-    else if(d.confirmReview){const k=d.confirmReview;const r=S.reviews[k]||{};await S.db.doc('reviews/'+k).set({...r,answers:{...(r.draftAnswers||{}),...(r.answers||{})},confirmedAt:new Date().toISOString(),savedAt:new Date().toISOString()});toast('Review confirmed')}
     else if(d.rday){S.detail={type:'routine',ds:d.rday};render()}
     else if(d.rtick){const [ds,id]=d.rtick.split('|');await tickRoutine(ds,id)}
     else if(d.go){goTo(d.go)}
-    else if(d.confirmExit){const t=S.trades.find(x=>x.id===d.confirmExit);await S.db.doc('trades/'+d.confirmExit).update({exitDebrief:{...t.exitDebrief,confirmed:true,confirmedAt:new Date().toISOString()}});toast('Exit debrief confirmed')}
     else if(d.addNote){S.drafts['addnote_'+d.addNote]=true;render()}
     else if(d.planOk||d.planNo||d.planOff){const id=d.planOk||d.planNo||d.planOff;await S.db.doc('proposals/'+id).update({status:d.planOk?'approved':d.planNo?'declined':'retired',decidedAt:new Date().toISOString()});toast(d.planOk?'Approved. The nightly scan uses it from tonight.':d.planNo?'Declined':'Retired')}
     else if(d.raiseOrder){const o=S.orders.find(x=>x.id===d.raiseOrder);if(o){const mx=tickUp(o.askNow);const per=mx*100+FEE();const a=account();const n=Math.min(Number(o.contracts)||1,Math.floor((Math.min(a.target*FR(o),a.room)+(Number(o.reserved)||0))/per));
@@ -1723,7 +1795,7 @@ document.addEventListener('click',async e=>{
     else if(d.hist){S.hist=d.hist;render()}
     else if(d.story){S.story=d.story;document.querySelectorAll('[data-story]').forEach(x=>x.classList.toggle('on',x===b));$('#cbox')?._story?.(d.story);const c=S.charts[S.detail?.t];if(c&&$('#ckbox'))$('#ckbox').innerHTML=checksHtml(d.story,c)}
     else if(d.range){S.range=+d.range;document.querySelectorAll('.rng button').forEach(x=>x.classList.toggle('on',x===b));$('#cbox')?._set?.(S.range)}
-  }catch(err){toast('Could not save ('+(err?.code||'error')+')');b.disabled=false}
+  }catch(err){toast(err?.code?'Could not save ('+err.code+'). Check before trying again.':'Could not save. Check your signal, then look before trying again.');b.disabled=false}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr.tr'))e.target.click()});
 document.addEventListener('input',e=>{if(e.target.dataset?.draft)S.drafts[e.target.dataset.draft]=e.target.value;if(e.target.id==='mq'){S.q=e.target.value.toUpperCase().trim();const pos=e.target.selectionStart;render();const m=$('#mq');m.focus();m.setSelectionRange(pos,pos)}});
@@ -1733,15 +1805,17 @@ document.addEventListener('submit',async e=>{
     if(f.id==='tkf'){readTicket();S.ticket.step='confirm';render();top();return}
     if(f.id==='edf'){const id=f.dataset.id;const t=S.trades.find(x=>x.id===id);const v=$('#edt').value.trim();if(!v){toast('Write a line first');return}await S.db.doc('trades/'+id).update({entryMine:v.slice(0,1000),entryDebrief:((t?.entryDebrief||'')+'\nMy note: '+v).trim().slice(0,4000)});delete S.drafts['ed_'+id];delete S.drafts['addnote_'+id];toast('Note saved');render();return}
     if(f.id==='xdf'){const id=f.dataset.id;const t=S.trades.find(x=>x.id===id);const tags=S.drafts['xt_'+id]||t?.exitDebrief?.tags||[];const v=$('#xdt').value.trim();if(!v&&!tags.length&&!t?.exitDebrief?.auto){toast('Tap a tag or write a line');return}
-      const x=t?.exitDebrief;await S.db.doc('trades/'+id).update({exitDebrief:x?.auto?{...x,tags,note:v.slice(0,2000),confirmed:true,confirmedAt:new Date().toISOString()}:{tags,text:v.slice(0,2000),at:new Date().toISOString()}});['xt_','xd_','edit_'].forEach(p=>delete S.drafts[p+id]);toast('Exit debrief saved');render();return}
-    if(f.id==='wkf'){const wk=f.dataset.wk;const answers={};for(const [k] of WEEK_Q){answers[k]=(f.elements[k].value||'').slice(0,2000);delete S.drafts['wk_'+wk+'_'+k]}
-      await S.db.doc('reviews/'+wk).set({...(S.reviews[wk]||{}),week:wk,answers,savedAt:new Date().toISOString()});S.open=null;toast('Weekly debrief saved');render();return}
-    if(f.id==='pdf'){const key=f.dataset.key;const answers={};for(const [k] of PERIOD_Q){answers[k]=(f.elements[k].value||'').slice(0,3000);delete S.drafts['pd_'+key+'_'+k]}
-      await S.db.doc('reviews/'+key).set({...(S.reviews[key]||{}),period:key,answers,savedAt:new Date().toISOString()});S.open=null;toast('Review saved');render();return}
+      const x=t?.exitDebrief;const flat=y=>String(y||'').replace(/\s+/g,' ').trim().toLowerCase();if(x?.auto&&(!v||flat(v)===flat(x.text))){toast('Write the lesson in your own words first');return}await S.db.doc('trades/'+id).update({exitDebrief:x?.auto?{...x,tags,note:v.slice(0,2000),confirmed:true,confirmedAt:new Date().toISOString()}:{tags,text:v.slice(0,2000),at:new Date().toISOString()}});['xt_','xd_','edit_'].forEach(p=>delete S.drafts[p+id]);toast('Exit debrief saved');render();return}
+    if(f.id==='wkf'){const wk=f.dataset.wk;const answers={};for(const [k] of WEEK_Q){answers[k]=(f.elements[k].value||'').trim().slice(0,2000)}
+      if(!ownWords(wk,answers,true))return;
+      await S.db.doc('reviews/'+wk).set({...(S.reviews[wk]||{}),week:wk,answers,savedAt:new Date().toISOString()});for(const [k] of WEEK_Q)delete S.drafts['rv_'+wk+'_'+k];S.open=null;toast('Weekly debrief saved');render();return}
+    if(f.id==='pdf'){const key=f.dataset.key;const answers={};for(const [k] of PERIOD_Q){answers[k]=(f.elements[k].value||'').trim().slice(0,3000)}
+      if(!ownWords(key,answers,false))return;
+      await S.db.doc('reviews/'+key).set({...(S.reviews[key]||{}),period:key,answers,savedAt:new Date().toISOString()});for(const [k] of PERIOD_Q)delete S.drafts['rv_'+key+'_'+k];S.open=null;toast('Review saved');render();return}
     if(f.dataset.cancelf){if(!S.db){toast('Still connecting. Try again in a moment.');return}const bt=f.querySelector('[type=submit]');bt.disabled=true;try{await cancelOrder(f.dataset.cancelf,f.querySelector('input').value,f.dataset.undokey)}finally{if(bt.isConnected)bt.disabled=false}return}
     if(f.id==='addf'){const v=$('#addt').value;if(!v.trim()){toast('Type a ticker first');return}toast(await writeWatch([v],[],'You'))}
     else if(f.dataset.closef){await closeTrade(f.dataset.closef,$('#cpx').value,$('#cwhy').value);S.open=null;render()}}
-  catch(err){toast('Could not save ('+(err?.code||'error')+')')}
+  catch(err){toast(err?.code?'Could not save ('+err.code+'). Check before trying again.':'Could not save. Check your signal, then look before trying again.')}
 });
 addEventListener('hashchange',()=>{S.open=null;S.detail=history.state?.detail||null;render();top()});
 addEventListener('popstate',e=>{S.lastPop=Date.now();if(S.viewer){closeViewer(true);return}S.open=null;const d=e.state?.detail||null;if(d?.type==='ticket'&&!S.ticket){S.detail=null}else S.detail=d;render();top()});
