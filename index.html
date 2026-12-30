@@ -73,6 +73,7 @@ input,textarea{font:16px -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-s
 .score{display:grid;place-items:center;align-content:center;width:56px;height:56px;border-radius:50%;font-size:22px;font-weight:700;color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent);white-space:nowrap;line-height:1}
 .vs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.vs>div{border-radius:12px;background:var(--panel);padding:10px 14px}.vs span{display:block;font-size:12.5px;color:var(--mute)}.vs b{display:block;font-size:15px;font-weight:600;margin-top:2px}
 .mine{margin-top:12px;border-radius:12px;background:var(--panel);padding:12px 14px}.mine .seg{margin:6px 0 10px}.grades{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.grades button{flex:1 0 44px;min-height:44px;padding:0;border-radius:10px;border:0;background:var(--card);color:var(--ink);font-weight:600}.grades button.on{background:var(--acc);color:var(--accInk)}.mine .seg button{min-height:44px;flex:1 1 0;padding:0 4px}
+.hand{padding:12px 16px 14px;margin-top:10px}.hand .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.hand p{margin:6px 0 0;font-size:14.5px}.hand textarea{margin-top:10px}.mine .ex{margin:4px 0 10px}
 .score small{display:block;font-size:9.5px;color:var(--acc);font-weight:600;margin-top:3px;letter-spacing:0}
 .tags{display:flex;gap:6px;flex-wrap:wrap;padding:8px 0 12px}
 .tag{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--ind) 13%,transparent);color:var(--ind);white-space:nowrap}
@@ -304,7 +305,7 @@ details summary{cursor:pointer;color:var(--acc);font-weight:500;font-size:16px;p
    Layout: col/<collection>.json holds a whole small collection as {id: doc}; doc/<path>.json holds one document.
    The same API as before: db.doc(p).get/set/update/delete/onSnapshot, db.collection(c).orderBy/limit/get/add/onSnapshot. */
 const GH={owner:'MAF2715',repo:'scout-desk-data',branch:'main',key:'scoutdesk-gh-token'};
-const BUNDLED=new Set(['trades','scouts','orders','reviews','proposals','routine','decisions','tasks','goals','events','mycalls']);
+const BUNDLED=new Set(['trades','scouts','orders','reviews','proposals','routine','decisions','tasks','goals','events','mycalls','handtrades']);
 function ghToken(){try{return localStorage.getItem(GH.key)||''}catch(e){return ''}}
 function ghApi(tok,path,opt={}){
   return fetch('https://api.github.com/repos/'+GH.owner+'/'+GH.repo+path,{method:opt.method||'GET',body:opt.body,cache:'no-store',
@@ -379,7 +380,8 @@ async function ghDb(){
       if(r.status===304){setNet(true);return true}
       if(!r.ok)throw fail(r);const tag=r.headers.get('ETag')||'';const ref=await r.json();
       const t=await ghApi(tok,'/git/trees/'+ref.object.sha+'?recursive=1');if(!t.ok)throw fail(t);const tree=(await t.json()).tree||[];const sha={};for(const x of tree)sha[x.path]=x.sha;
-      for(const file of Object.keys(F)){if(pend[file]>0||loading[file])continue;if((sha[file]||null)!==F[file].sha){F[file]=await readFile(file);notify(file)}}
+      /* read every changed file before telling the screen, so nothing redraws from a price file that is about to be replaced */
+      const changed=[];try{for(const file of Object.keys(F)){if(pend[file]>0||loading[file])continue;if((sha[file]||null)!==F[file].sha){F[file]=await readFile(file);changed.push(file)}}}finally{changed.forEach(notify)}
       etag=tag;setNet(true);return true}
     catch(e){setNet(false);return false}}
   function poll(force){if(!force&&document.visibilityState!=='visible')return Promise.resolve(true);return inflight??=check().finally(()=>{inflight=null})}
@@ -394,7 +396,7 @@ const TM={start:performance.now(),standalone:!!(navigator.standalone||matchMedia
 {
 const START=10000;
 const FEE=()=>Number(S.config?.commissionPerContract??0.65);
-const S={tasks:[],goals:[],events:[],plan:null,pseg:'goals',arm:null,routine:{},orders:[],reviews:{},proposals:[],drafts:{},ticket:null,db:null,sample:null,config:null,watch:null,market:null,status:null,scouts:[],trades:[],decisions:{},calls:null,insights:null,chat:[],loaded:false,err:null,busy:false,open:null,detail:null,charts:{},range:90,filter:'all',q:''};
+const S={tasks:[],goals:[],events:[],plan:null,pseg:'goals',arm:null,routine:{},orders:[],reviews:{},proposals:[],drafts:{},ticket:null,db:null,sample:null,config:null,watch:null,market:null,status:null,scouts:[],trades:[],decisions:{},calls:null,hand:null,practise:false,insights:null,chat:[],loaded:false,err:null,busy:false,open:null,detail:null,charts:{},range:90,filter:'all',q:''};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=(n,d=0)=>(n<0?'-':'')+'$'+Math.abs(Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -737,7 +739,7 @@ function sizeFor(ask,fr=1){const a=account();const per=ask*100+FEE();if(!(per>0)
   if(n<1)return {contracts:0,cost:0,why:a.room<per?'Would push open trades past 50% of the account':'One contract costs more than your '+Math.round(a.sizePct*fr*1000)/10+'% position size'+(fr<1?' (half size until this type has 10 closed trades)':'')};return {contracts:n,cost:n*per,why:''}}
 
 /* ---------- data ---------- */
-const CACHE_KEY='scoutdesk-gh-cache-v1';const CACHED=['tasks','goals','events','plan','config','watch','market','status','broker','insights','scouts','trades','orders','reviews','decisions','calls'];
+const CACHE_KEY='scoutdesk-gh-cache-v1';const CACHED=['tasks','goals','events','plan','config','watch','market','status','broker','insights','scouts','trades','orders','reviews','decisions','calls','hand'];
 function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');if(!c||!c.trades)return false;for(const k of CACHED)if(k in c)S[k]=c[k];return true}catch(e){return false}}
 let cacheT=null;function saveCache(){if(!S.live)return;clearTimeout(cacheT);cacheT=setTimeout(()=>{try{const c={savedAt:new Date().toISOString()};for(const k of CACHED)c[k]=S[k];
   c.trades=S.trades.map(({entrySnap,exitSnap,...t})=>t);localStorage.setItem(CACHE_KEY,JSON.stringify(c))}catch(e){}},1500)}
@@ -768,6 +770,7 @@ async function boot(){
   db.collection('routine').onSnapshot(q=>{S.routine={};q.docs.forEach(d=>S.routine[d.id]=d.data());if(S.loaded)render()},()=>{});
   db.collection('decisions').onSnapshot(once(q=>{S.decisions={};q.docs.forEach(d=>S.decisions[d.id]=d.data())}),fail);
   db.collection('mycalls').onSnapshot(q=>{S.calls={};q.docs.forEach(d=>S.calls[d.id]=d.data());if(S.loaded){render();saveCache()}},()=>{});
+  db.collection('handtrades').onSnapshot(q=>{S.hand=q.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){render();saveCache()}},()=>{});
   const live=(f,keep)=>x=>{f(x);if(S.loaded&&!(keep&&S.open))render();saveCache()};
   db.collection('tasks').onSnapshot(live(q=>S.tasks=q.docs.map(d=>({id:d.id,...d.data()})),1),()=>{});
   db.collection('goals').onSnapshot(live(q=>S.goals=q.docs.map(d=>({id:d.id,...d.data()})),1),()=>{});
@@ -796,7 +799,7 @@ function render(){
   const openD=key===lastKey?new Set(keys().filter(([d])=>d.open).map(x=>x[1])):new Set();
   const typing=document.activeElement?.dataset?.draft;
   lastKey=key;_render();
-  if(/^(cx_|call_|rv_|xd_)/.test(typing||'')){const i=$('[data-draft="'+typing+'"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
+  if(/^(cx_|call_|rv_|xd_|hp_)/.test(typing||'')){const i=$('[data-draft="'+typing+'"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
   if(openD.size)keys().forEach(([d,k])=>{if(openD.has(k))d.open=true});
 }
 function _render(){
@@ -824,6 +827,73 @@ const top=()=>$('main').scrollTo(0,0);
 function openDetail(d){S.detail=d;S.open=null;try{history.pushState({sd:1,detail:d},'')}catch(e){}render();top()}
 /* Back: one screen at a time, the same for the Back button, Safari's swipe and the edge swipe */
 function goBack(){if(S.viewer){closeViewer();return}if(history.state?.sd){history.back();return}S.detail=S.detail?.from==='drill'?{type:'drill'}:null;render();top()}
+
+/* ---------- practice trades by hand (Micah, 2026-12-30) ----------
+   Your own call on any chart, followed on the stock price. No order is placed and nothing here counts toward the paper record. */
+const handList=t=>(S.hand||[]).filter(x=>!t||x.ticker===t).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+/* what became of it: the first day after entry that trades through your exit ends it, and a gap ends it at that day's open */
+function handState(h,d){
+  const dir=h.side==='put'?-1:1;let end=h.exitDate?{date:h.exitDate,px:h.exitPrice,how:h.exitHow}:null,later=0;
+  if(d)for(let i=0;i<d.t.length;i++){if(d.t[i]<=h.entryDate)continue;later++;if(end)continue;
+    if(dir>0?d.l[i]<=h.exit:d.h[i]>=h.exit)end={date:d.t[i],px:dir>0?Math.min(d.o[i],h.exit):Math.max(d.o[i],h.exit),how:'hit'}}
+  const now=d?{date:d.t[d.t.length-1],px:d.c[d.c.length-1]}:null;const at=end||now;
+  return {end,now,later,move:at?dir*(at.px/h.entry-1)*100:null};
+}
+const handAsked={};
+function handCard(h){
+  const d=S.charts[h.ticker];
+  if(!d&&!handAsked[h.ticker]){handAsked[h.ticker]=1;loadChart(h.ticker).then(x=>{if(x)render()}).catch(()=>{}).finally(()=>{delete handAsked[h.ticker]})}
+  const st=handState(h,d),id=esc(h.id),money2=v=>money(v,2);
+  const mv=st.move==null?'':' (<span class="'+cls(st.move)+'">'+esc(pct(st.move,1))+'</span> your way)';
+  const tag=st.end?'<span class="tag '+(st.move>0?'ok':'mu')+'">'+(st.end.how==='hit'?'Exit hit':'Closed')+'</span>':d?'<span class="tag mu">Open</span>':'<span class="tag mu">Loading prices…</span>';
+  let body='<p>In '+esc(shortDate(h.entryDate))+' at '+esc(money2(h.entry))+' · your exit '+esc(money2(h.exit))+'</p>'
+   +(st.end?'<p>Out '+esc(shortDate(st.end.date))+' at '+esc(money2(st.end.px))+mv+'</p>':st.now?'<p>Last close '+esc(money2(st.now.px))+mv+'</p>':'')
+   +'<p class="mu">Your call: '+esc(STORY[h.story]||h.story)+' · grade '+esc(h.grade)+(h.why?'. '+esc(h.why):'')+'</p>';
+  if(h.lesson)body+='<p><b>Lesson:</b> '+esc(h.lesson)+'</p>';
+  else if(st.end)body+='<textarea rows="2" data-draft="hp_lesson_'+id+'" placeholder="Your lesson from this one" aria-label="Your lesson">'+esc(S.drafts['hp_lesson_'+h.id]||'')+'</textarea><div class="act" style="padding:8px 0 0"><button class="pri sm" data-hlesson="'+id+'">Save lesson</button></div>';
+  if(!st.end&&d)body+='<div class="act" style="padding:10px 0 0">'+(st.later?'<button class="ghost sm" data-hclose="'+id+'">Close it at '+esc(money2(st.now.px))+'</button>':'<button class="ghost sm" data-hdel="'+id+'">'+(S.arm==='h'+h.id?'Tap again to delete':'Delete')+'</button>')+'</div>';
+  return '<article class="card hand"><div class="top"><b><span class="lnk" data-chart="'+esc(h.ticker)+'">'+esc(h.ticker)+'</span> <span class="tag '+(h.side==='put'?'put':'call')+'">'+(h.side==='put'?'Put':'Call')+'</span></b>'+tag+'</div>'+body+'</article>';
+}
+function handForm(t){
+  const d=S.charts[t];
+  if(!S.hand||!d)return '<div class="mine small">Loading your practice trade…</div>';
+  const k=x=>S.drafts['hp_'+x+'_'+t];const n=d.c.length;
+  const seg=(attr,list,cur)=>'<div class="seg">'+list.map(([v,l])=>'<button type="button" data-'+attr+'="'+v+'" aria-pressed="'+(cur===v)+'" class="'+(cur===v?'on':'')+'">'+l+'</button>').join('')+'</div>';
+  return '<div class="mine" data-hand="'+esc(t)+'"><b>Your practice trade</b><p class="small" style="margin:4px 0 10px">Entry is the '+esc(shortDate(d.t[n-1]))+' close, '+esc(money(d.c[n-1],2))+'. It follows the stock price, not the option. No order is placed.</p>'
+   +'<div class="small">Which way?</div>'+seg('hside',[['call','Call (up)'],['put','Put (down)']],k('side'))
+   +'<div class="small">Story</div>'+seg('hstory',[['TC','Continuation'],['CB','Breakout'],['TR','Reversal']],k('story'))
+   +'<div class="small">Your grade, Rule of 10 (no 7s)</div><div class="grades">'+CALL_GRADES.map(g=>'<button type="button" data-hgrade="'+g+'" aria-pressed="'+(Number(k('grade'))===g)+'" class="'+(Number(k('grade'))===g?'on':'')+'">'+g+'</button>').join('')+'</div>'
+   +'<div class="small">Your exit: the stock price where you are wrong</div><input class="ex" inputmode="decimal" data-draft="hp_exit_'+esc(t)+'" value="'+esc(k('exit')||'')+'" aria-label="Your exit price">'
+   +'<textarea rows="2" data-draft="hp_why_'+esc(t)+'" placeholder="Why? (optional)" aria-label="Why">'+esc(k('why')||'')+'</textarea>'
+   +'<div class="act" style="padding:10px 0 0"><button type="button" class="pri" data-hsave="'+esc(t)+'">Save practice trade</button></div></div>';
+}
+async function handSave(t){
+  const d=S.charts[t];if(!d||!S.hand){toast('Still loading. Try again in a moment.');return}
+  const k=x=>S.drafts['hp_'+x+'_'+t];const n=d.c.length,entry=d.c[n-1],entryDate=d.t[n-1];
+  const side=k('side'),story=k('story'),grade=Number(k('grade')),exit=Number(String(k('exit')||'').replace(/[$,\s]/g,''));
+  if(!side){toast('Call or put first');return}if(!story){toast('Pick a Story');return}if(!CALL_GRADES.includes(grade)){toast('Give it a grade');return}
+  if(!(exit>0)){toast('Enter your exit price');return}
+  if(side==='call'?exit>=entry:exit<=entry){toast('For a '+side+', your exit goes '+(side==='call'?'below':'above')+' '+money(entry,2));return}
+  if(handList(t).some(h=>!handState(h,d).end)){toast('You already have an open practice trade on '+t+'.');return}
+  await S.db.collection('handtrades').once(Date.now().toString(36)+Math.random().toString(36).slice(2,8),{ticker:t,side,story,grade,why:String(k('why')||'').trim().slice(0,1000),entry,entryDate,exit,at:new Date().toISOString()});
+  ['side','story','grade','exit','why'].forEach(x=>delete S.drafts['hp_'+x+'_'+t]);
+  if(S.detail?.type==='chart'&&S.detail.t===t){S.detail={...S.detail,blind:false};S.story=null}
+  toast('Saved. Scout Desk\'s read is showing now.');render();
+}
+async function handTap(d){
+  if(d.hsave){await handSave(d.hsave);return}
+  const h=(S.hand||[]).find(x=>x.id===(d.hclose||d.hdel||d.hlesson));if(!h)return;const st=handState(h,S.charts[h.ticker]);const ref=S.db.doc('handtrades/'+h.id);
+  if(d.hdel){if(S.arm!=='h'+h.id){S.arm='h'+h.id;render();return}S.arm=null;await ref.delete();toast('Deleted');render();return}
+  if(d.hclose){if(!st.now||st.end)return;await ref.update({exitDate:st.now.date,exitPrice:st.now.px,exitHow:'closed'});render();return}
+  const v=String(S.drafts['hp_lesson_'+h.id]||'').trim();if(!v){toast('Write the lesson first');return}
+  if(!st.end)return;await ref.update({lesson:v.slice(0,1000),exitDate:st.end.date,exitPrice:st.end.px,exitHow:st.end.how});delete S.drafts['hp_lesson_'+h.id];toast('Lesson saved');render();
+}
+function handFolder(){
+  if(!S.hand)return '<div class="empty"><b>Loading…</b></div>';
+  const all=handList(),states=all.map(h=>handState(h,S.charts[h.ticker])),done=states.filter(x=>x.end),won=done.filter(x=>x.move>0).length;
+  return '<p class="sub">Your own calls, followed on the stock price. They are kept apart from your paper record.'+(done.length?' '+done.length+' finished, '+won+' went your way.':'')+'</p>'
+   +'<div class="act"><button class="pri" data-hmode="go">Practise a chart</button></div>'+(all.length?all.map(handCard).join(''):'<div class="empty"><b>No practice trades yet</b>Pick a chart, make your call, then compare.</div>');
+}
 
 /* ---------- scout ---------- */
 /* Your call first (Micah, 2026-12-30): on a pick from the latest scout list, Scout Desk's Story, grade and everything that
@@ -926,12 +996,13 @@ function vScout(el){
 /* ---------- markets ---------- */
 function vMarkets(el){
   const m=S.market;const wl=S.watch||{tickers:[]};
-  const rows=(m?.rows||[]).filter(r=>(!S.q||r.t.includes(S.q))&&(S.filter==='all'||(S.filter==='sig'&&/signal/.test(r.state))||(S.filter==='watch'&&/^Watch/.test(r.state))||(S.filter==='up'&&r.state==='Uptrend')||(S.filter==='down'&&r.state==='Downtrend')));
+  const rows=(m?.rows||[]).filter(r=>(!S.q||r.t.includes(S.q))&&(S.practise||S.filter==='all'||(S.filter==='sig'&&/signal/.test(r.state))||(S.filter==='watch'&&/^Watch/.test(r.state))||(S.filter==='up'&&r.state==='Uptrend')||(S.filter==='down'&&r.state==='Downtrend')));
   const cnt=k=>(m?.rows||[]).filter(r=>k==='sig'?/signal/.test(r.state):/^Watch/.test(r.state)).length;
   el.innerHTML='<p class="sub">'+(m?esc('Ryan\'s '+(m.rows||[]).length+' charts, close of '+fmtDate(m.dataThrough)):'Charts appear after the nightly scan.')+'</p>'
-  +'<div class="seg">'+[['all','All'],['sig','Setups ('+cnt('sig')+')'],['watch','Close ('+cnt('watch')+')']].map(([k,l])=>'<button data-filter="'+k+'" class="'+(S.filter===k?'on':'')+'">'+l+'</button>').join('')+'</div>'
+  +(S.practise?'<div class="note" style="margin-bottom:10px"><b>Practice is on.</b> Stories are hidden. Tap a chart to make your own call.</div><div class="act" style="padding:0 0 10px">'+(rows.length?'<button class="pri" data-chart="'+esc(rows[Math.floor(Math.random()*rows.length)].t)+'" data-practise>Random chart</button>':'')+'<button class="ghost" data-hmode="off">Done practising</button></div>'
+   :'<div class="act" style="padding:0 0 10px"><button class="ghost" data-hmode="on">Practise by hand</button></div><div class="seg">'+[['all','All'],['sig','Setups ('+cnt('sig')+')'],['watch','Close ('+cnt('watch')+')']].map(([k,l])=>'<button data-filter="'+k+'" class="'+(S.filter===k?'on':'')+'">'+l+'</button>').join('')+'</div>')
   +'<input id="mq" placeholder="Search ticker" value="'+esc(S.q)+'" autocapitalize="characters" style="margin-bottom:8px">'
-  +(m?'<div class="scroll"><table><thead><tr><th>Symbol</th><th class="n">Last</th><th class="n">Chg</th><th>Story</th></tr></thead><tbody>'+rows.map(r=>'<tr class="tr" tabindex="0" data-chart="'+esc(r.t)+'"><td class="tkr">'+esc(r.t)+'</td><td class="n">'+esc(f2(r.last))+'</td><td class="n '+cls(r.chg)+'">'+esc(pct(r.chg,2))+'</td><td class="st"><span class="pill '+(hiddenKey(r.t)?'':/signal/.test(r.state)?'sig':/^Watch/.test(r.state)?'watch':'')+'">'+esc(hiddenKey(r.t)?'Your call first':/signal/.test(r.state)?r.state.split(';')[0].replace(' signal','')+' setup':/^Watch/.test(r.state)?'Trend Continuation, close':r.state==='Sideways'?'Channel':r.state)+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No market data yet</b>The first nightly scan fills this in.</div>')
+  +(m?'<div class="scroll"><table><thead><tr><th>Symbol</th><th class="n">Last</th><th class="n">Chg</th><th>Story</th></tr></thead><tbody>'+rows.map(r=>'<tr class="tr" tabindex="0" data-chart="'+esc(r.t)+'"'+(S.practise?' data-practise':'')+'><td class="tkr">'+esc(r.t)+'</td><td class="n">'+esc(f2(r.last))+'</td><td class="n '+cls(r.chg)+'">'+esc(pct(r.chg,2))+'</td><td class="st"><span class="pill '+(S.practise||hiddenKey(r.t)?'':/signal/.test(r.state)?'sig':/^Watch/.test(r.state)?'watch':'')+'">'+esc(S.practise?'Your call':hiddenKey(r.t)?'Your call first':/signal/.test(r.state)?r.state.split(';')[0].replace(' signal','')+' setup':/^Watch/.test(r.state)?'Trend Continuation, close':r.state==='Sideways'?'Channel':r.state)+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No market data yet</b>The first nightly scan fills this in.</div>')
   +'<details style="margin-top:14px"><summary>Edit list · synced '+esc(fmtDate(wl.syncedAt)||'never')+'</summary><div class="wl">'+(wl.tickers||[]).map(t=>'<span class="'+((wl.flags||{})[t]?'flag':'')+(S.rmArm===t?' arm':'')+'">'+esc(t)+'<button data-rm="'+esc(t)+'" aria-label="'+(S.rmArm===t?'Confirm remove ':'Remove ')+esc(t)+'">'+(S.rmArm===t?'Remove?':'✕')+'</button></span>').join('')+'</div>'
   +'<form id="addf" style="display:flex;gap:8px;margin-top:8px"><input id="addt" placeholder="Add ticker" autocapitalize="characters" maxlength="8"><button class="pri" type="submit">Add</button></form>'
   +((wl.changes||[]).length?'<p class="small" style="margin-top:12px">'+wl.changes.slice(-6).reverse().map(c=>esc(fmtDate(c.date)+': '+[(c.added||[]).length?'added '+c.added.join(', '):'',(c.removed||[]).length?'removed '+c.removed.join(', '):''].filter(Boolean).join(', ')+' ('+(c.by||'')+')')).join('<br>')+'</p>':'')+'</details>';
@@ -950,26 +1021,28 @@ function vChart(el,t){
   const row=(S.market?.rows||[]).find(r=>r.t===t);const pick=S.scouts[0]?.picks?.find(p=>p.ticker===t);
   const tr=S.trades.filter(x=>x.ticker===t&&(x.status==='open'||x.status==='closed'));
   const d=S.charts[t];const openTr=tr.find(x=>x.status==='open');const plan=openTr?planOf(openTr):pick?planOf(pick):null;
-  const hide=hiddenKey(t),blind=!!S.detail?.blind||!!hide,fromDrill=S.detail?.from==='drill';
+  const hide=hiddenKey(t),blind=!!S.detail?.blind||!!hide,fromDrill=S.detail?.from==='drill',practising=blind&&!hide;
   if(blind){if(!S.story||S.storyFor!==t+'#b'){S.story='TC';S.storyFor=t+'#b'}}
   else if(!S.story||S.storyFor!==t){S.story=storyOf(t,d);S.storyFor=t}
   const story=S.story;
   el.innerHTML='<div class="back"><button class="ghost" data-back>← '+(fromDrill?'Drill':'Back')+'</button></div>'
   +'<div class="qhead"><div><div style="font-size:24px;font-weight:700">'+esc(t)+'</div><div class="small">'+esc(d?.name||'')+'</div></div><div style="text-align:right"><div class="big">'+esc(row?f2(row.last):'')+'</div><div class="'+cls(row?.chg)+'">'+(row?esc(pct(row.chg,2)):'')+'</div></div></div>'
-  +(blind?'<div class="note" style="margin-top:12px"><b>'+(hide?'Your call first.':'Drill mode.')+'</b> Scout Desk\'s read is hidden. The buttons below only switch the lower pane: Williams %R, volume, or MACD.</div>':'')
+  +(blind?'<div class="note" style="margin-top:12px"><b>'+(hide?'Your call first.':S.detail?.practise?'Practice.':'Drill mode.')+'</b> Scout Desk\'s read is hidden. The buttons below only switch the lower pane: Williams %R, volume, or MACD.</div>':'')
   +'<div class="seg" style="margin-top:12px">'+['TC','CB','TR'].map(k=>'<button data-story="'+k+'" class="'+(story===k?'on':'')+'">'+({TC:'Continuation',CB:'Breakout',TR:'Reversal'})[k]+'</button>').join('')+'</div>'
   +'<div class="read" id="rd"></div>'
   +'<div class="chart" id="cbox">'+(d?'':'<div class="empty" style="margin:16px">Loading chart…</div>')+'</div>'
   +'<div class="rng">'+[[60,'3M'],[90,'4M'],[130,'6M']].map(([n,l])=>'<button class="'+(S.range===n?'on':'')+'" data-range="'+n+'">'+l+'</button>').join('')+'</div>'
   +(()=>{const ix=row?.idx;if(!ix)return '';const b=(S.market?.indexes||[]).find(x=>x.k===ix)?.bias||S.scouts[0]?.bias?.[ix]?.bias||'';return '<p class="small" style="margin-top:8px">Bias from the '+esc(IDX_LABEL[ix])+(b?': <b class="'+(b==='Bullish'?'up':b==='Bearish'?'dn':'')+'">'+esc(b)+'</b>':'')+'</p>'})()
   +(()=>{if(!d||blind)return '';const I=indicators(d);const N=d.c.length;for(let i=N-1;i>=N-3;i--){const k=tomAt(d,I,i);if(k)return '<div class="note'+(k==='TT'?' warn':'')+'" style="margin-top:10px"><b>'+TOM[k]+' on '+esc(fmtDate(d.t[i]))+'.</b> '+esc(TOM_WHY[k])+'</div>'}return ''})()
+  +(practising?handForm(t):'')+handList(t).map(handCard).join('')
+  +(!blind?'<div class="act" style="padding:10px 0 0"><button class="ghost" data-hpractise="'+esc(t)+'">Practise this chart by hand</button></div>':'')
   +(hide?callForm(hide):blind?'<div class="drillgo"><p class="small">Made your call on the trend, the story, the side and the levels?</p><button class="pri" data-reveal>Show Scout Desk\'s read</button></div>':(pick&&S.scouts[0]?versus(S.scouts[0].date+'_'+t,pick):'')+(openTr?planHtml(openTr,'Your trade plan'):pick?planHtml(pick,'Entry and exit plan'):'')
   +'<div id="ckbox">'+(d?checksHtml(story,d):'')+'</div>')
   +(blind?'':pick&&S.scouts[0]&&S.decisions[S.scouts[0].date+'_'+t]?'<p class="small" style="margin-top:12px">You already decided on this pick. See it on Scout.</p>':pick&&S.scouts[0]?'<div class="act" style="padding:12px 0 0"><button class="buy" data-take="'+esc(S.scouts[0].date+'_'+t)+'">Buy '+esc(pick.direction)+' · scout pick</button></div>':'<p class="small" style="margin-top:12px">Buying is only open for stocks on tonight\'s scout list.</p>')
   +(pick&&!blind?'<h2>On the scout list</h2><div class="note">Score '+esc(pick.score)+'. '+esc((pick.why||[]).slice(0,3).join(' '))+'</div>':'')
   +(tr.length?'<h2>Your trades</h2>'+tr.map(x=>'<div class="row tap" data-trade="'+esc(x.id)+'"><div><div class="t">'+esc(x.label||x.optionSymbol)+'</div><div class="m">'+esc(fmtDate(x.entryDate))+(x.exitDate?' to '+esc(fmtDate(x.exitDate)):' · open')+'</div></div><div class="v '+cls(x.pnl??0)+'">'+(x.status==='closed'?esc(money(x.pnl)):'Open')+'</div></div>').join(''):'');
   const markers=[];for(const x of tr){if(x.entryDate)markers.push({date:x.entryDate,label:'In',c:tok('--up')});if(x.exitDate)markers.push({date:x.exitDate,label:'Out',c:tok('--dn'),dir:'down'})}
-  const go=dd=>{const b=$('#cbox');if(b)mountChart(b,hide?{...dd,channel:null}:dd,{title:t,range:S.range,markers,story,plan:blind?null:plan,levels:pick&&!blind?lvls(pick,1):[]},$('#rd'))};
+  const go=dd=>{const b=$('#cbox');if(b)mountChart(b,blind?{...dd,channel:null}:dd,{title:t,range:S.range,markers,story,plan:blind?null:plan,levels:pick&&!blind?lvls(pick,1):[]},$('#rd'))};
   if(d)go(d);else loadChart(t).then(x=>{if(S.detail?.t!==t)return;if(!x){$('#cbox').innerHTML='<div class="empty" style="margin:16px">No chart saved for '+esc(t)+' yet.</div>';return}S.story=null;render()}).catch(e=>{$('#cbox').innerHTML='<div class="empty" style="margin:16px">Could not load ('+esc(e?.code||'error')+')</div>'});
 }
 
@@ -1651,6 +1724,7 @@ function vLog(el){
    +(!st.n?'':'<div class="kpis"><div class="kpi"><span>Win rate</span><b>'+(st.n?Math.round(st.w/st.n*100)+'%':'-')+'</b><span>'+st.w+' of '+st.n+'</span></div><div class="kpi"><span>Realized P/L</span><b class="'+cls(st.pnl)+'">'+esc(money(st.pnl))+'</b></div></div>')
    +(st.n?'<h2>Folders</h2>':'')
    +f('ready','◉','Ready for real money',(()=>{const rd=readyData(),g=rd.books.flatMap(b=>b.grades).filter(x=>!x.tracking),r=g.filter(x=>x.status==='ready').length,n=(S.practice?.records||[]).length;return r+' of '+g.length+' trade types ready · '+n+' paper trade'+(n===1?'':'s')+' logged'})())
+   +f('hand','✎','Practice by hand',S.hand?.length?S.hand.length+' saved':'Your own calls on any chart')
    +f('trades','▤','Trades',st.n+' closed'+(S.trades.some(t=>t.status==='open')?' · open ones are in Desk':''))
    +f('scouts','◎','Scout lists',S.scouts.length?'Every nightly list and what you decided':'None yet')
    +f('reviews','✓','Reviews',(()=>{const n=['week','month','quarter','year'].flatMap(k=>reviewKeys(k)).filter(k=>reviewState(k)==='ready').length;return n?n+' ready to confirm':'Weekly, monthly, quarterly, yearly'})())
@@ -1668,7 +1742,7 @@ function folderRows(items,dateOf,path,label){
 }
 const inMonth=(d,m)=>ym(d)===m;
 function vLogf(el,path){
-  const [kind]=path,name={trades:'Trades',scouts:'Scout lists',reviews:'Reviews',ready:'Ready for real money',perf:'Performance',plans:'Rule changes',tasks:'Done to-dos',chat:'Chats'}[kind]||'Log';
+  const [kind]=path,name={hand:'Practice by hand',trades:'Trades',scouts:'Scout lists',reviews:'Reviews',ready:'Ready for real money',perf:'Performance',plans:'Rule changes',tasks:'Done to-dos',chat:'Chats'}[kind]||'Log';
   const title=path.length===1?name:path.length===2&&/^\d{4}$/.test(path[1])?name+' · '+path[1]:path.length>=3||/^\d{4}-\d\d$/.test(path[1])?name+' · '+monthLabel(path[2]||path[1]):name;
   let body='';
   if(kind==='trades'){const cl=S.trades.filter(t=>t.status==='closed');
@@ -1678,6 +1752,7 @@ function vLogf(el,path){
     else if(path.length<3)body=folderRows(S.allScouts,s=>s.date,path,'Lists');
     else if(path.length===3)body=S.allScouts.filter(s=>inMonth(s.date,path[2])).map(s=>{const ps=s.picks||[];return '<div class="row tap" data-logf="'+esc([...path,s.id].join('/'))+'"><div><div class="t">For '+esc(fmtDate(s.forSession||s.date))+'</div><div class="m">'+(ps.length?esc(ps.map(p=>p.ticker).join(', ')):'No good trades')+'</div></div><div class="v mu">›</div></div>'}).join('');
     else{const s=S.allScouts.find(x=>x.id===path[3]);body=s?'<p class="sub">'+esc(noGrades(s.summary,s))+'</p>'+((s.picks||[]).map(p=>{const d=S.decisions[s.date+'_'+p.ticker];return '<div class="row tap" data-chart="'+esc(p.ticker)+'"><div><div class="t">'+esc(p.ticker)+' '+esc(p.direction)+'</div><div class="m">'+(hiddenKey(p.ticker)===s.date+'_'+p.ticker?'Your call first':esc(STORY[p.story]||'')+' · score '+esc(p.score))+(d?.reason?' · '+esc(d.reason):'')+'</div></div><div class="v">'+esc(({take:'Taken',pass:'Passed'})[d?.decision]||'Not decided')+'</div></div>'}).join('')||'<div class="empty"><b>No setups that night</b>Sitting out is a position.</div>')+(s.closestMisses?.length?'<h2>Closest misses</h2>'+s.closestMisses.map(m=>'<div class="row"><div><div class="t">'+esc(m.ticker)+'</div><div class="m">'+esc(m.lesson||'')+'</div></div></div>').join(''):''):'<div class="empty"><b>Not found</b></div>'}}
+  else if(kind==='hand')body=handFolder();
   else if(kind==='ready')body=readinessHtml(stats()).replace('<h2>Ready for real money</h2>','')+practiceHtml();
   else if(kind==='reviews')body=foldersHtml().replace('<h2>Reviews</h2>','');
   else if(kind==='perf'){const st=stats();body=st.n?'<h2>Equity curve</h2><div class="curve" id="curve"></div><h2>By setup</h2><div class="scroll"><table><thead><tr><th>Setup</th><th class="n">Trades</th><th class="n">Win %</th><th class="n">Avg ROI</th><th class="n">P/L</th></tr></thead><tbody>'+Object.entries(st.by).map(([k,b])=>'<tr><td>'+esc(STORY[k]||k)+'</td><td class="n">'+b.n+'</td><td class="n">'+(b.w/b.n*100).toFixed(0)+'%</td><td class="n">'+esc(pct(b.roi/b.n))+'</td><td class="n '+cls(b.pnl)+'">'+esc(money(b.pnl))+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty"><b>No closed trades yet</b>The equity curve and results by setup start with your first closed trade.</div>';
@@ -1757,14 +1832,18 @@ const ghSettings=()=>'<details style="margin-top:18px"><summary>Data and this ph
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
   const tgt=e.target.closest('[data-chart],[data-trade],[data-back],[data-week],[data-period],[data-folder],[data-routine],[data-go],[data-topen],[data-eopen],[data-gopen],[data-logf]');
-  if(tgt&&!tgt.closest('button[disabled]')&&(!e.target.closest('form')||'back' in tgt.dataset)&&!(tgt.dataset.go&&tgt.tagName==='BUTTON')){if(plannerTap(tgt))return;if(tgt.dataset.go){goTo(tgt.dataset.go);return}if('back' in tgt.dataset){goBack();return}if(tgt.dataset.week){openDetail({type:'week',wk:tgt.dataset.week});return}if(tgt.dataset.period){openDetail({type:'period',key:tgt.dataset.period});return}if(tgt.dataset.folder){openDetail({type:'folder',kind:tgt.dataset.folder});return}if(tgt.dataset.routine){openDetail({type:'routine',ds:tgt.dataset.routine});return}const fd=S.detail?.type==='drill'&&tgt.closest('.drill')?'drill':undefined;if(tgt.dataset.trade){openDetail({type:'trade',id:tgt.dataset.trade,from:fd});return}if(tgt.dataset.chart){openDetail({type:'chart',t:tgt.dataset.chart,from:fd,blind:!!fd&&'blind' in tgt.dataset});return}}
+  if(tgt&&!tgt.closest('button[disabled]')&&(!e.target.closest('form')||'back' in tgt.dataset)&&!(tgt.dataset.go&&tgt.tagName==='BUTTON')){if(plannerTap(tgt))return;if(tgt.dataset.go){goTo(tgt.dataset.go);return}if('back' in tgt.dataset){goBack();return}if(tgt.dataset.week){openDetail({type:'week',wk:tgt.dataset.week});return}if(tgt.dataset.period){openDetail({type:'period',key:tgt.dataset.period});return}if(tgt.dataset.folder){openDetail({type:'folder',kind:tgt.dataset.folder});return}if(tgt.dataset.routine){openDetail({type:'routine',ds:tgt.dataset.routine});return}const fd=S.detail?.type==='drill'&&tgt.closest('.drill')?'drill':undefined;if(tgt.dataset.trade){openDetail({type:'trade',id:tgt.dataset.trade,from:fd});return}if(tgt.dataset.chart){if('practise' in tgt.dataset){S.story=null;openDetail({type:'chart',t:tgt.dataset.chart,blind:true,practise:true});return}openDetail({type:'chart',t:tgt.dataset.chart,from:fd,blind:!!fd&&'blind' in tgt.dataset});return}}
   {const zi=e.target.closest('img[data-zimg]');if(zi){openImageViewer(zi.src,zi.dataset.zimg);return}}
   const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
   if('zoom' in d){b.parentElement?._zoom?.();return}
-  if(!S.db&&!('ghout' in d)&&(d.lock||d.rtick||d.planOk||d.planNo||d.planOff||d.interview||d.take||d.sell||d.pass||d.pass2||d.undo||d.cancelOrder||d.raiseOrder||'ticketPlace' in d)){toast('Still connecting. Try again in a moment.');return}
+  if(!S.db&&!('ghout' in d)&&(d.hsave||d.hclose||d.hdel||d.hlesson||d.lock||d.rtick||d.planOk||d.planNo||d.planOff||d.interview||d.take||d.sell||d.pass||d.pass2||d.undo||d.cancelOrder||d.raiseOrder||'ticketPlace' in d)){toast('Still connecting. Try again in a moment.');return}
   try{
     if(await plannerClick(d,b)){}
     else if('drill' in d){S.drill=pickDrill(d.drill||null);openDetail({type:'drill'})}
+    else if(d.hside||d.hstory||d.hgrade){const box=b.closest('[data-hand]');const t=box.dataset.hand;const f=d.hside?'hside':d.hstory?'hstory':'hgrade';S.drafts['hp_'+f.slice(1)+'_'+t]=d[f];box.querySelectorAll('[data-'+f+']').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})}
+    else if(d.hsave||d.hclose||d.hdel||d.hlesson){b.disabled=true;await handTap(d);if(b.isConnected)b.disabled=false}
+    else if(d.hpractise){S.detail={...S.detail,blind:true,practise:true};S.story=null;render()}
+    else if(d.hmode){S.practise=d.hmode!=='off';if(d.hmode==='go'){S.detail=null;if(view()==='markets'){render();top()}else location.hash='markets'}else render()}
     else if(d.cstory||d.cgrade){const box=b.closest('[data-call]');const k=box.dataset.call;const f=d.cstory?'cstory':'cgrade';S.drafts['call_'+(d.cstory?'story_':'grade_')+k]=d[f];box.querySelectorAll('[data-'+f+']').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})}
     else if(d.lock){b.disabled=true;await lockCall(d.lock);b.disabled=false}
     else if('reveal' in d){S.detail={...S.detail,blind:false};S.story=null;render()}
